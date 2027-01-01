@@ -111,9 +111,22 @@ describe("parseActiveInterviews", () => {
 			round: "Technical phone screen",
 			at: "2099-03-04T15:00",
 		});
+		expect(rows.map((r) => r.open)).toEqual([true, true, false]);
 		const tbd = parseActiveInterviews(
 			"| Company | Role | Round | Date/Time | Status |\n|---|---|---|---|---|\n| A | B | C | next week | scheduled |\n",
 		);
+		const states = [
+			"Cancelled",
+			"completed",
+			"rejected",
+			"Scheduled",
+			"",
+			"to confirm",
+		];
+		const open = parseActiveInterviews(
+			`| Company | Role | Round | Date/Time | Status |\n|---|---|---|---|---|\n${states.map((s) => `| A | B | C | 2099-01-01 | ${s} |`).join("\n")}\n`,
+		).map((r) => r.open);
+		expect(open).toEqual([false, false, false, true, true, true]);
 		expect(tbd[0]).toMatchObject({ at: null, when: "next week" });
 	});
 });

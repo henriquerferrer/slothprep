@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
+import type { Story } from "@slothprep/core/stories";
 import { openWorkspace } from "@slothprep/core/workspace";
 import { env } from "#/env";
 
 export const workspace = () => openWorkspace(env.CAREER_OPS_DIR);
 
-/** Names one exact state of a file, to notice a change between read and save. */
-export const versionOf = (text: string) =>
-	createHash("sha256").update(text).digest("hex").slice(0, 16);
+/** Names what a story says now, to notice a change between read and save. */
+export const versionOf = ({ line: _, ...story }: Story) =>
+	createHash("sha256").update(JSON.stringify(story)).digest("hex").slice(0, 16);

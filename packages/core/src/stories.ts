@@ -48,6 +48,13 @@ export const StoryPatchSchema = z
 		doNotClaim: z.array(z.string().max(300)).max(20),
 	})
 	.partial();
+/** What to tell someone whose edit is over a limit, by field. */
+export const STORY_LIMITS: Partial<Record<keyof StoryPatch, string>> = {
+	tags: "Best for questions about: keep each one under 80 characters, and no more than 20.",
+	anchors: "Anchors: keep each one under 200 characters, and no more than 10.",
+	doNotClaim:
+		"Do not claim: keep each one under 300 characters, and no more than 20.",
+};
 export type StoryPatch = z.infer<typeof StoryPatchSchema>;
 
 export type StoryProblem = {

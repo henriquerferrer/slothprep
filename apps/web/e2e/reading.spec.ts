@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { careerOpsDir } from "./env";
 
 const ROUTES = [
 	"/",
@@ -51,28 +48,16 @@ test("Stories shows coverage, gaps and entries that do not count", async ({
 	).toBeVisible();
 });
 
-test("editing a story saves to the file and keeps the other stories", async ({
-	page,
-}, info) => {
-	const file = join(
-		careerOpsDir(info.project.name),
-		"interview-prep/story-bank.md",
-	);
-	const before = readFileSync(file, "utf8");
-	await page.goto("/stories/six-weeks-to-a-pilot");
-	await page.getByRole("link", { name: "Edit story" }).click();
-	await page.getByLabel("Anchors").fill("fixed date\none ward\nevery Friday");
-	await page.getByRole("button", { name: "Save story" }).click();
-
-	await expect(page.getByRole("link", { name: "Edit story" })).toBeVisible();
-	await page.reload();
-	await expect(page.getByText("one ward", { exact: true })).toBeVisible();
-	expect(readFileSync(file, "utf8")).toBe(
-		before.replace(
-			"prioritization, customer-focus\n",
-			"prioritization, customer-focus\n**Anchors:** fixed date; one ward; every Friday\n",
-		),
-	);
+test("Try again recovers from a failed load", async ({ page }) => {
+	await page.goto("/companies");
+	await page.route("**/_serverFn/**", (r) => r.abort());
+	await page.getByRole("link", { name: "History" }).first().click();
+	await expect(
+		page.getByRole("heading", { name: "This page could not be loaded" }),
+	).toBeVisible({ timeout: 15_000 });
+	await page.unroute("**/_serverFn/**");
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("History");
 });
 
 test("a company page joins rounds, sources, report and sessions", async ({

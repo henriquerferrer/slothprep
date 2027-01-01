@@ -1,11 +1,17 @@
 import { speakingSeconds } from "@slothprep/core/measure";
-import type { Story, StoryPatch } from "@slothprep/core/stories";
+import {
+	STORY_LIMITS,
+	type Story,
+	type StoryPatch,
+	StoryPatchSchema,
+} from "@slothprep/core/stories";
 import {
 	useMutation,
 	useQueryClient,
 	useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
 import { NotFound } from "#/components/not-found";
 import { TimeRuler } from "#/components/time-ruler";
@@ -30,6 +36,8 @@ export const Route = createFileRoute("/stories/$id")({
 	component: StoryPage,
 });
 
+type Opened = { story: Story; version: string };
+
 const PARTS = [
 	["situation", "Situation"],
 	["task", "Task"],
@@ -42,12 +50,14 @@ function StoryPage() {
 	const { id } = Route.useParams();
 	const { edit } = Route.useSearch();
 	const { data } = useSuspenseQuery(storyQuery(id));
-	if (!data) return <NotFound what="story" />;
-	return edit ? (
-		<Edit key={data.version} story={data.story} version={data.version} />
-	) : (
-		<Read story={data.story} />
-	);
+	if (edit) return <EditStory key={id} opened={data} />;
+	return data ? <Read story={data.story} /> : <NotFound what="story" />;
+}
+
+/** Holds on to the story as it was opened, so a refetch cannot reset the form. */
+function EditStory({ opened }: { opened: Opened | null }) {
+	const [first] = useState(opened);
+	return first ? <Edit {...first} /> : <NotFound what="story" />;
 }
 
 function Read({ story }: { story: Story }) {
@@ -128,17 +138,34 @@ const lines = (v: FormDataEntryValue | null) =>
 		.map((l) => l.trim())
 		.filter(Boolean);
 
-function Edit({ story, version }: { story: Story; version: string }) {
+function Edit({ story, version }: Opened) {
 	const navigate = Route.useNavigate();
 	const client = useQueryClient();
+	const [dirty, setDirty] = useState(false);
+	const blocker = useBlocker({
+		shouldBlockFn: () => dirty,
+		enableBeforeUnload: () => dirty,
+		withResolver: true,
+	});
 	const save = useMutation({
-		mutationFn: (patch: StoryPatch) =>
-			saveStory({ data: { id: story.id, version, patch } }),
-		onSuccess: async () => {
+		mutationFn: (edit: { patch: StoryPatch; version: string }) => {
+			const checked = StoryPatchSchema.safeParse(edit.patch);
+			if (!checked.success) {
+				const field = checked.error.issues[0]?.path[0] as keyof StoryPatch;
+				throw new Error(
+					STORY_LIMITS[field] ?? "One of the fields is too long.",
+				);
+			}
+			return saveStory({ data: { id: story.id, ...edit } });
+		},
+		onSuccess: async (result) => {
+			if (!result.saved) return;
 			await client.invalidateQueries({ queryKey: ["files"] });
-			await navigate({ search: {} });
+			await navigate({ search: {}, ignoreBlocker: true });
 		},
 	});
+	// Set when this story was changed by another program since it was opened.
+	const conflict = save.data?.saved === false ? save.data.version : null;
 
 	function submit(form: FormData) {
 		const text = (k: string) => String(form.get(k) ?? "").trim();
@@ -164,7 +191,7 @@ function Edit({ story, version }: { story: Story; version: string }) {
 					JSON.stringify(v) !== JSON.stringify(story[k as keyof typeof next]),
 			),
 		);
-		save.mutate(patch);
+		save.mutate({ patch, version: conflict ?? version });
 	}
 
 	return (
@@ -172,6 +199,7 @@ function Edit({ story, version }: { story: Story; version: string }) {
 			<PageHeader title={story.title} lead="Saved to your story bank file." />
 			<form
 				className="grid max-w-2xl gap-6"
+				onInput={() => setDirty(true)}
 				onSubmit={(e) => {
 					e.preventDefault();
 					submit(new FormData(e.currentTarget));
@@ -235,13 +263,41 @@ function Edit({ story, version }: { story: Story; version: string }) {
 					/>
 				</Field>
 				{save.error && <ErrorNote>{save.error.message}</ErrorNote>}
+				{conflict && (
+					<ErrorNote>
+						This story changed in another program since you opened it. Saving
+						replaces only the fields you edited here.
+					</ErrorNote>
+				)}
+				{blocker.status === "blocked" && (
+					<div
+						role="alertdialog"
+						aria-label="Unsaved edits"
+						className="grid gap-3 rounded-lg bg-sunken p-4"
+					>
+						<p className="font-bold">Your edits are not saved.</p>
+						<div className="flex flex-wrap gap-3">
+							<Button type="button" autoFocus onClick={blocker.reset}>
+								Keep editing
+							</Button>
+							<Button type="button" variant="quiet" onClick={blocker.proceed}>
+								Discard edits
+							</Button>
+						</div>
+					</div>
+				)}
 				<div className="flex gap-3">
 					<Button type="submit" disabled={save.isPending}>
-						{save.isPending ? "Saving" : "Save story"}
+						{save.isPending
+							? "Saving"
+							: conflict
+								? "Save my changes anyway"
+								: "Save story"}
 					</Button>
 					<Link
 						to="/stories/$id"
 						params={{ id: story.id }}
+						ignoreBlocker
 						className={buttonClass({ variant: "plain" })}
 					>
 						Cancel

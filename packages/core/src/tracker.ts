@@ -40,9 +40,14 @@ export const InterviewSchema = z.object({
 	at: z.string().nullable(),
 	when: z.string(),
 	status: z.string(),
+	/** False once the round is over or called off. */
+	open: z.boolean(),
 	notes: z.string(),
 });
 export type Interview = z.infer<typeof InterviewSchema>;
+
+const CLOSED =
+	/^\W*(?:done|completed?|cancell?ed|reject(?:ed)?|declined|withdrawn|discarded|closed|ghosted|passed|failed|no[- ]show)\b/i;
 
 export function parseActiveInterviews(text: string): Interview[] {
 	return firstTable(contentLines(text)).flatMap((r) => {
@@ -56,6 +61,7 @@ export function parseActiveInterviews(text: string): Interview[] {
 			at: at && !Number.isNaN(Date.parse(at)) ? at : null,
 			when,
 			status: r.status ?? "",
+			open: !CLOSED.test(r.status ?? ""),
 			notes: r.notes ?? "",
 		});
 		return row.success ? [row.data] : [];

@@ -18,7 +18,7 @@ const getToday = createServerFn({ method: "GET" }).handler(async () => {
 	const upcoming = companies
 		.flatMap((c) =>
 			c.interviews.flatMap((i) =>
-				i.at && daysBetween(today, i.at) >= 0
+				i.open && i.at && daysBetween(today, i.at) >= 0
 					? [
 							{
 								slug: c.slug,
@@ -64,27 +64,42 @@ const getStory = createServerFn({ method: "GET" })
 	.validator(Id)
 	.handler(async ({ data }) => {
 		const { workspace, versionOf } = await import("./open.server");
-		const { stories, text } = workspace().stories();
-		const story = stories.find((s) => s.id === data.id);
-		return story ? { story, version: versionOf(text ?? "") } : null;
+		const story = workspace()
+			.stories()
+			.stories.find((s) => s.id === data.id);
+		return story ? { story, version: versionOf(story) } : null;
 	});
 
+/**
+ * Saves only if this story still reads as it did when editing began. Otherwise
+ * returns its current version, so the edit can be repeated knowingly.
+ */
 export const saveStory = createServerFn({ method: "POST" })
 	.validator(Id.extend({ version: z.string(), patch: StoryPatchSchema }))
 	.handler(async ({ data }) => {
 		const { workspace, versionOf } = await import("./open.server");
 		const { STORY_BANK } = await import("@slothprep/core/workspace");
-		const { updateStory } = await import("@slothprep/core/stories");
+		const { parseStoryBank, updateStory } = await import(
+			"@slothprep/core/stories"
+		);
 		const ws = workspace();
 		const text = ws.read(STORY_BANK);
-		if (text === null || versionOf(text) !== data.version) {
+		const story =
+			text === null
+				? undefined
+				: parseStoryBank(text).stories.find((s) => s.id === data.id);
+		if (text === null || !story) {
 			throw new Error(
-				"Your story bank changed in another program. Reload this page, then make the edit again.",
+				"This story is no longer in your story bank. Copy what you need from here before you leave.",
 			);
+		}
+		if (versionOf(story) !== data.version) {
+			return { saved: false as const, version: versionOf(story) };
 		}
 		ws.write(STORY_BANK, updateStory(text, data.id, data.patch), {
 			expected: text,
 		});
+		return { saved: true as const };
 	});
 
 const getCompanies = createServerFn({ method: "GET" }).handler(async () => {
