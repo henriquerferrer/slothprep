@@ -68,7 +68,7 @@ export class Draft {
 		} catch (e) {
 			if (wasUnsaved || this.files !== sent) {
 				this.#to("failed");
-				this.keep();
+				if (this.files === sent) this.keep("tried");
 				this.#later(RETRY);
 			}
 			throw e;
@@ -108,13 +108,15 @@ export class Draft {
 	/**
 	 * Leaves a copy of unsaved code in this browser. A save may reach the server
 	 * after the next page has asked for the code, or never.
+	 *
+	 * The copy carries the number of the save with exactly this code: the one just
+	 * tried, or the one about to be sent. Any later save may hold more.
 	 */
-	keep() {
+	keep(save: "tried" | "next") {
 		if (!this.unsaved) return;
 		const copy: Copy = {
 			files: this.files,
-			// The save that comes next, whether or not it is sent.
-			stamp: { ...this.#stamp(), seq: this.#seq + 1 },
+			stamp: { ...this.#stamp(), seq: this.#seq + (save === "next" ? 1 : 0) },
 		};
 		try {
 			localStorage.setItem(copyKey(this.#id), JSON.stringify(copy));
@@ -212,7 +214,7 @@ export function openDraft(
 export function useDraftState(draft: Draft): State {
 	useEffect(() => {
 		const leave = () => {
-			draft.keep();
+			draft.keep("next");
 			void draft.save({ leaving: true });
 		};
 		// Before unloading, so the save is sent ahead of a reload's request.
@@ -221,7 +223,7 @@ export function useDraftState(draft: Draft): State {
 		return () => {
 			window.removeEventListener("beforeunload", leave);
 			window.removeEventListener("pagehide", leave);
-			draft.keep();
+			draft.keep("next");
 			void draft.save();
 		};
 	}, [draft]);

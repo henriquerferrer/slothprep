@@ -303,6 +303,37 @@ test.describe("the code is never lost", () => {
 			.toBe(1);
 	});
 
+	test("a tab that goes on with a copy cannot replace what came after it", async ({
+		page,
+		context,
+	}, info) => {
+		await page.goto("/drills/crawler");
+		await page
+			.getByRole("button", { name: /Start the clock|Continue/ })
+			.click();
+		const box = (p: Page) => p.getByRole("textbox", { name: "solution.py" });
+		await expect(box(page)).toBeVisible();
+		const blocked = (r: Route) =>
+			r.request().method() === "POST" ? r.abort() : r.continue();
+		await page.route("**/_serverFn/**", blocked);
+		await box(page).fill("# first\n");
+		await expect(page.getByText(/Not saved/)).toBeVisible();
+
+		const second = await context.newPage();
+		await second.route("**/_serverFn/**", blocked);
+		await second.goto(page.url());
+		await expect(box(second)).toContainText("# first");
+		await page.unroute("**/_serverFn/**", blocked);
+		await box(page).fill("# first, and more\n");
+		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+		await second.unroute("**/_serverFn/**", blocked);
+		await expect(
+			second.getByRole("button", { name: "Use the newest code" }),
+		).toBeVisible({ timeout: 10_000 });
+		const attempt = page.url().split("/").at(-1) ?? "";
+		expect(draft(info.project.name, attempt)).toBe("# first, and more\n");
+	});
+
 	test("code that could not be sent before a reload is still there", async ({
 		page,
 	}, info) => {
