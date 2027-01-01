@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { z } from "zod";
+import { letGo } from "./let-go";
 
 // Talks to voice/sidecar.py, which hears and speaks on this machine. One
 // process for the whole app, since the models take seconds to load. What is
@@ -51,8 +52,10 @@ export type VoiceErrorKind = keyof typeof MESSAGE;
 /** Says what went wrong without repeating anything that was said. */
 export class VoiceError extends Error {
 	override name = "VoiceError";
-	constructor(readonly kind: VoiceErrorKind) {
+	readonly kind: VoiceErrorKind;
+	constructor(kind: VoiceErrorKind) {
 		super(MESSAGE[kind]);
+		this.kind = kind;
 	}
 }
 
@@ -95,6 +98,7 @@ export function openVoice(opts: {
 			},
 			stdio: ["pipe", "pipe", "ignore"],
 		});
+		letGo(now);
 		child = now;
 		const died = (kind: VoiceErrorKind) => {
 			if (child !== now) return;

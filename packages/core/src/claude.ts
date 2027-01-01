@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
+import { letGo } from "./let-go";
 
 // Runs Claude through the user's own Claude Code. It gets no tools, settings,
 // servers, memory or project, and starts in an empty folder: all it knows is
@@ -34,8 +35,10 @@ const MESSAGE: Record<ClaudeErrorKind, string> = {
 /** Says what went wrong without repeating the prompt or the reply. */
 export class ClaudeError extends Error {
 	override name = "ClaudeError";
-	constructor(readonly kind: ClaudeErrorKind) {
+	readonly kind: ClaudeErrorKind;
+	constructor(kind: ClaudeErrorKind) {
 		super(MESSAGE[kind]);
+		this.kind = kind;
 	}
 }
 
@@ -177,6 +180,7 @@ export function openChat(opts: Common): Chat {
 		"--include-partial-messages",
 		"--verbose",
 	]);
+	letGo(child);
 	let open = true;
 	let waiting: {
 		resolve: (text: string) => void;
