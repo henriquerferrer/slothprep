@@ -43,6 +43,10 @@ test("a company plan is made, kept and practised from", async ({
 	const plan = page.getByRole("region", { name: "Plan", exact: true });
 	await plan.getByRole("button", { name: /^Make (a|the) plan/ }).click();
 	await expect(plan.getByText("Delivery guarantees")).toBeVisible();
+	// Focus stays here although the button went away.
+	expect(await plan.evaluate((el) => el.contains(document.activeElement))).toBe(
+		true,
+	);
 	await expect(plan).toContainText("Go deep");
 	await expect(plan).toContainText("A gap to close");
 	// The stub used a claim this user took back.

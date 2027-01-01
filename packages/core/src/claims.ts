@@ -1,4 +1,5 @@
 import { wordsOf } from "./measure";
+import { withPlainNumbers } from "./numbers";
 import { contentLines } from "./text";
 
 // Things the user decided never to say again. Advice that Claude writes is
@@ -26,7 +27,7 @@ const EMPTY = new Set(
 /** Enough of a word to match designed with design, and led with led. */
 const stem = (word: string) => (word.length > 5 ? word.slice(0, 5) : word);
 const content = (text: string) =>
-	wordsOf(text.toLowerCase())
+	wordsOf(withPlainNumbers(text).toLowerCase())
 		.filter((w) => !EMPTY.has(w))
 		.map((w) => (/\d/.test(w) ? w : stem(w)));
 
@@ -45,4 +46,31 @@ export function makesClaim(text: string, claim: string): boolean {
 		found.length / needed.length >= ENOUGH &&
 		needed.every((w) => !/\d/.test(w) || has.has(w))
 	);
+}
+
+const NOT =
+	/\b(?:not|never|nobody|no one|without|rather than|instead of)\b|n['’]t\b/i;
+const NOT_ONLY = /\b(?:not|n['’]t)\s+(?:only|just)\b/i;
+const ME = /\b(?:i|me|my|we|our)\b/i;
+const OTHERS =
+	/\b(?:someone|somebody|another|others?|they|he|she|colleagues?|team|predecessor)\b/i;
+
+/**
+ * Whether someone makes a claim about themselves in what they say. Unlike
+ * advice, which is refused when in doubt, this leaves out saying the opposite
+ * or that somebody else did it.
+ */
+export function claimedIn(text: string, claim: string): boolean {
+	const asserts = (part: string) => {
+		if (!makesClaim(part, claim)) return false;
+		const denied = NOT.test(part) && !NOT_ONLY.test(part) && !NOT.test(claim);
+		const theirs = ME.test(claim) && OTHERS.test(part) && !ME.test(part);
+		return !denied && !theirs;
+	};
+	return text.split(/(?<=[.!?])\s+|\n+/).some((sentence) => {
+		const parts = sentence.split(/[,;:]\s+|\s+but\s+|\s[–—]\s/);
+		const whole = parts.filter((p) => makesClaim(p, claim));
+		// Spread over the sentence, it can only be judged as a whole.
+		return whole.length > 0 ? whole.some(asserts) : asserts(sentence);
+	});
 }

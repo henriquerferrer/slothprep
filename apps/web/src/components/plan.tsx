@@ -27,18 +27,25 @@ const STANCE_TONE: Record<(typeof STANCES)[number], Tone> = {
 /** What to work on for one company and which questions to expect. */
 export function CompanyPlan({ slug }: { slug: string }) {
 	const client = useQueryClient();
+	const body = useRef<HTMLDivElement>(null);
 	const { data } = useQuery(planQuery(slug));
 	const start = useMutation({
 		mutationFn: () => startPlan({ data: { id: slug } }),
-		onSuccess: () =>
-			client.invalidateQueries({ queryKey: planQuery(slug).queryKey }),
+		onSuccess: () => {
+			// The button that had focus goes away.
+			body.current?.focus();
+			return client.invalidateQueries({ queryKey: planQuery(slug).queryKey });
+		},
 	});
 	const running = data?.running ?? false;
+	const failed = Boolean(data?.problem);
 	const was = useRef(running);
 	useEffect(() => {
-		if (was.current && !running) announce("The plan is ready");
+		if (was.current && !running) {
+			announce(failed ? "The plan could not be made" : "The plan is ready");
+		}
 		was.current = running;
-	}, [running]);
+	}, [running, failed]);
 	if (!data) return null;
 	const { plan, problem } = data;
 	const make = (
@@ -55,7 +62,7 @@ export function CompanyPlan({ slug }: { slug: string }) {
 			title="Plan"
 			aside={plan && !running && `Made on ${longDate(plan.madeOn)}`}
 		>
-			<div className="grid gap-6">
+			<div ref={body} tabIndex={-1} className="grid gap-6 outline-none">
 				{start.error && <ErrorNote>{problemText(start.error)}</ErrorNote>}
 				{running && (
 					<p className="border-canopy border-l-4 bg-lichen px-5 py-4">
@@ -130,6 +137,7 @@ export function CompanyPlan({ slug }: { slug: string }) {
 type PlanQuestion = {
 	question: string;
 	inferred: boolean;
+	source: string | null;
 	strong: string[];
 	weak: string[];
 	followUps: string[];
@@ -143,7 +151,7 @@ function Question({ slug, q }: { slug: string; q: PlanQuestion }) {
 				<p className="min-w-0 max-w-prose">
 					<strong>{q.question}</strong>{" "}
 					<Tag tone={q.inferred ? "due" : "plain"}>
-						{q.inferred ? "Inferred" : "From your files"}
+						{q.inferred ? "Inferred" : "Reported"}
 					</Tag>
 				</p>
 				<Link
@@ -155,6 +163,11 @@ function Question({ slug, q }: { slug: string; q: PlanQuestion }) {
 					<span className="sr-only">: {q.question}</span>
 				</Link>
 			</div>
+			{q.inferred && q.source && (
+				<p className="max-w-prose text-muted-foreground">
+					Rests on “{q.source}”
+				</p>
+			)}
 			{q.story && (
 				<p>
 					Your story for it:{" "}

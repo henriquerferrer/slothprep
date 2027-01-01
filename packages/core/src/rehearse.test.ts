@@ -60,9 +60,15 @@ describe("story rehearsal", () => {
 			"0.5%",
 			"14 million",
 		]);
-		expect(missingNumbers(story, "from half a percent, 14 million")).toEqual([
-			"0.5%",
-		]);
+		// Said out loud, and typed the way it was said.
+		for (const t of [
+			"from half a percent, 14 million",
+			"0.50% across fourteen million",
+			"0.5 percent of 14,000,000",
+		]) {
+			expect(missingNumbers(story, t), t).toEqual([]);
+		}
+		expect(missingNumbers(story, "0.5 people, 14 million")).toEqual(["0.5%"]);
 	});
 
 	it("rates in code: content, changes, claims and time", () => {
@@ -77,6 +83,10 @@ describe("story rehearsal", () => {
 		const claimed = telling(`${good} I designed the original queue.`);
 		expect(claimed.claims).toEqual(["that I designed the original queue"]);
 		expect(rate(claimed)).toBe("hard");
+		const honest = telling(
+			`${good} I did not design the original queue, I joined later.`,
+		);
+		expect(honest.claims).toEqual([]);
 	});
 
 	it("drops a change that quotes something not said", () => {

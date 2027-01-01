@@ -102,12 +102,12 @@ function BriefingPage() {
 				</Field>
 				<p className="border-clay border-l-4 bg-sunken px-5 py-4">
 					<strong>Read it before you paste it.</strong> It has parts of your CV
-					and of the prep file, and whoever runs the app will get them. Lines
-					with contact details, links or{" "}
+					and of the prep file, and whoever runs the app will get them. Contact
+					details and links are taken out, and so is every line with one of the{" "}
 					<Link to="/mock/names" className="underline underline-offset-4">
 						names you must not say
-					</Link>{" "}
-					are left out.
+					</Link>
+					, as far as slothprep recognises them.
 				</p>
 				{briefing.error && <ErrorNote>{problemText(briefing.error)}</ErrorNote>}
 				<Field label="Briefing">

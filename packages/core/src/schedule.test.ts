@@ -98,7 +98,11 @@ describe("a poor review", () => {
 		const poor = countAttempts(before, done, drills, () => true);
 		expect(rating(poor)).toEqual(["good"]);
 		expect(countAttempts(poor, done, drills, () => true)).toBe(poor);
-		expect(rating(countAttempts(poor, done, drills))).toEqual(["easy"]);
+		expect(rating(countAttempts(poor, done, drills, () => false))).toEqual([
+			"easy",
+		]);
+		// A review that cannot be read right now changes nothing.
+		expect(countAttempts(poor, done, drills, () => null)).toBe(poor);
 	});
 });
 

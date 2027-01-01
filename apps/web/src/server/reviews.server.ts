@@ -73,8 +73,9 @@ function readReview(id: string): {
 }
 
 /** For the schedule: the review of this attempt found something missing. */
-export function reviewedPoor(id: string): boolean {
-	const { review } = readReview(id);
+export function reviewedPoor(id: string): boolean | null {
+	const { review, problem } = readReview(id);
+	if (problem) return null;
 	return review !== null && isPoor(review);
 }
 

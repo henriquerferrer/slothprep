@@ -211,15 +211,18 @@ export function countAttempts(
 		title: string;
 		levels: readonly { minutes: number }[];
 	}[],
-	/** Whether the written review of an attempt found something missing. */
-	isPoor: (attemptId: string) => boolean = () => false,
+	/**
+	 * Whether the written review of an attempt found something missing. Null
+	 * when it cannot be read, which leaves things as they were.
+	 */
+	isPoor: (attemptId: string) => boolean | null = () => false,
 ): Progress {
 	return ended.reduce((p, a) => {
 		const drill = drills.find((d) => d.id === a.drillId);
 		if (!drill) return p;
 		const key = `drill:${drill.id}`;
 		const old = p.items[key]?.history.find((h) => h.ref === a.id);
-		const poor = isPoor(a.id);
+		const poor = isPoor(a.id) ?? old?.poor ?? false;
 		if (old?.at === a.finishedAt && (old.poor ?? false) === poor) return p;
 		const result = attemptResult(a, drill.levels);
 		return record(

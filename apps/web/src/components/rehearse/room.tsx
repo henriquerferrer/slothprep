@@ -67,6 +67,7 @@ export function RehearsalRoom({
 	onAgain: () => void;
 }) {
 	const client = useQueryClient();
+	const heading = useRef<HTMLHeadingElement>(null);
 	const [kept, keep] = useStored<Kept>(
 		`rehearse-${mode}-${story?.id ?? ""}-${n}`,
 		() => ({
@@ -99,6 +100,7 @@ export function RehearsalRoom({
 		onSuccess: async (told) => {
 			keep({ told });
 			announce("Your telling is checked");
+			heading.current?.focus();
 			await client.invalidateQueries({ queryKey: ["files"] });
 		},
 	});
@@ -132,6 +134,7 @@ export function RehearsalRoom({
 				)}
 			</p>
 			<h1
+				ref={heading}
 				tabIndex={-1}
 				aria-live="polite"
 				aria-busy={waiting}
@@ -166,7 +169,9 @@ export function RehearsalRoom({
 						<textarea
 							rows={10}
 							maxLength={50_000}
-							disabled={!kept || check.isPending}
+							disabled={!kept}
+							// Not disabled, which would throw focus off it.
+							readOnly={check.isPending}
 							value={kept?.text ?? ""}
 							onChange={(e) => keep({ text: e.target.value })}
 							onKeyDown={(e) => {

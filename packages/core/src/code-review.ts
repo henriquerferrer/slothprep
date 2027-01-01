@@ -126,15 +126,40 @@ export const serializeReview = (r: CodeReview) =>
 export const isPoor = (r: CodeReview) =>
 	r.dimensions.some((d) => d.level === 1);
 
+/** A line that is only code. */
 const STATEMENT =
-	/^\s*(?:(?:def|class|return|import|from|if|elif|else|for|while|with|try|except|yield|raise)\b.*[:(=[]|[\w.[\]]+\s*[-+*/]?=\s)/;
+	/^\s*(?:[-*]\s+)?(?:(?:def|class)\b.*:\s*$|(?:if|elif|else|for|while|with|try|except)\b[^.]*[()=[\]<>][^.]*:\s*$|return\b.*[()[\]{}=]|import \w+\s*$|from \S+ import )/;
+/** Code inside a sentence: in backticks, an assignment, or a call. */
+const FRAGMENT =
+	/`([^`\n]+)`|((?<![\w.])[\w.[\]]+\s*[-+*/]?=\s*(?!=)[^\s,]+)|((?<![\w.])[a-z_][\w.]*\([^()\n]+\))/g;
+const NAME_ONLY = /^[\w.]+(?:\(\))?$/;
 
-/** Text without lines of code. Names in the middle of a sentence stay. */
-function prose(text: string): string {
+/**
+ * Text without code that is not theirs. A sentence may name things and may
+ * repeat a piece of their code, and is left out when it brings its own.
+ */
+function prose(text: string, files: Files): string {
+	const solid = (s: string) => s.replace(/\s+/g, "");
+	const theirs = solid(Object.values(files).join("\n"));
+	const ok = (code: string) =>
+		NAME_ONLY.test(code.trim()) ||
+		theirs.includes(solid(code)) ||
+		// "O(n)" is how fast something is.
+		/^O\(/.test(code);
 	return text
-		.replace(/```[\s\S]*?(?:```|$)/g, "")
+		.replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, "")
 		.split("\n")
 		.filter((l) => !/^(?: {4}|\t)/.test(l) && !STATEMENT.test(l))
+		.map((l) =>
+			l
+				.split(/(?<=[.!?])\s+(?=[\p{Lu}`])/u)
+				.filter((sentence) =>
+					[...sentence.matchAll(FRAGMENT)].every((m) =>
+						ok(m[1] ?? m[2] ?? m[3] ?? ""),
+					),
+				)
+				.join(" "),
+		)
 		.join("\n")
 		.trim();
 }
@@ -148,7 +173,7 @@ export function reviewOf(
 ): CodeReview {
 	let dropped = 0;
 	const words = (text: string) => {
-		const kept = prose(text);
+		const kept = prose(text, files);
 		if (kept !== text.trim()) dropped++;
 		return kept;
 	};

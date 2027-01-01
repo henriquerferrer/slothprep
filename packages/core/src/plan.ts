@@ -140,50 +140,67 @@ Return:
   - "story": the exact title of the candidate's story that answers it best, or null if none does.
 Never invent facts about the company or the candidate. Never use a claim from "claims", not even reworded.`;
 
+/** The plan without what makes one of these claims. Also for an older plan. */
+export function withoutClaims(
+	plan: CompanyPlan,
+	claims: readonly string[],
+): CompanyPlan {
+	let { rejectedLines } = plan;
+	const allowed = (line: string) => {
+		const banned = claims.some((c) => makesClaim(line, c));
+		if (banned) rejectedLines++;
+		return !banned;
+	};
+	const topics = plan.topics
+		.filter((t) => allowed(t.topic))
+		.map((t) => ({ ...t, why: allowed(t.why) ? t.why : "" }));
+	const questions = plan.questions.map((q) => ({
+		...q,
+		strong: q.strong.filter(allowed),
+	}));
+	return { ...plan, topics, questions, rejectedLines };
+}
+
+/** What a prep file writes around a question: its bullet and where it is from. */
+const plainSource = (text: string) =>
+	text
+		.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "")
+		.replace(/\s*[–—-]*\s*\[(?:inferred|source)\b[^\]]*\]?\s*$/i, "");
+
 export function planOf(
 	draft: PlanDraft,
 	sources: PlanSources,
 	meta: { slug: string; model: string; at: string },
 ): CompanyPlan {
-	let rejectedLines = 0;
-	const allowed = (line: string) => {
-		const banned = sources.claims.some((c) => makesClaim(line, c));
-		if (banned) rejectedLines++;
-		return !banned;
-	};
 	const files = [sources.prep, ...sources.requirements];
-	const isFrom = (text: string) => {
-		const reported = sources.known.find((k) =>
+	/** Only a question that was reported to be asked is not a guess. */
+	const isFrom = (copied: string) => {
+		const text = plainSource(copied);
+		const known = sources.known.find((k) =>
 			verifyQuote({ question: 1, text }, [k.text]),
 		);
-		if (reported) return { source: text, inferred: reported.inferred };
-		return files.some((f) => occursIn(text, f))
-			? { source: text, inferred: false }
-			: { source: null, inferred: true };
+		if (known) return { source: text, inferred: known.inferred };
+		const there = files.some((f) => occursIn(text, f));
+		return { source: there ? text : null, inferred: true };
 	};
-	return CompanyPlanSchema.parse({
+	const plan = CompanyPlanSchema.parse({
 		version: 1,
 		company: meta.slug,
 		at: meta.at,
 		model: meta.model,
-		topics: draft.topics.map((t) => ({
-			...t,
-			why: allowed(t.why) ? t.why : "",
+		topics: draft.topics,
+		questions: draft.questions.map((q) => ({
+			...q,
+			competency: COMPETENCY_IDS.find((id) => id === q.competency) ?? null,
+			...isFrom(q.source ?? ""),
+			story:
+				sources.stories.find(
+					(s) => q.story && slugify(s.title) === slugify(q.story),
+				)?.id ?? null,
 		})),
-		questions: draft.questions.map((q) => {
-			return {
-				...q,
-				competency: COMPETENCY_IDS.find((id) => id === q.competency) ?? null,
-				...isFrom(q.source ?? ""),
-				strong: q.strong.filter(allowed),
-				story:
-					sources.stories.find(
-						(s) => q.story && slugify(s.title) === slugify(q.story),
-					)?.id ?? null,
-			};
-		}),
-		rejectedLines,
+		rejectedLines: 0,
 	});
+	return withoutClaims(plan, sources.claims);
 }
 
 export async function makePlan(

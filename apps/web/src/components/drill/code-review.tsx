@@ -13,11 +13,15 @@ type Place = Review["dimensions"][number]["places"][number];
 /** What a colleague would say about the code, next to the lines it is about. */
 export function CodeReview({ id }: { id: string }) {
 	const client = useQueryClient();
+	const body = useRef<HTMLDivElement>(null);
 	const { data } = useQuery(reviewQuery(id));
 	const start = useMutation({
 		mutationFn: () => startReview({ data: { id } }),
-		onSuccess: () =>
-			client.invalidateQueries({ queryKey: reviewQuery(id).queryKey }),
+		onSuccess: () => {
+			// The button that had focus goes away.
+			body.current?.focus();
+			return client.invalidateQueries({ queryKey: reviewQuery(id).queryKey });
+		},
 	});
 	const running = data?.running ?? false;
 	const failed = Boolean(data?.problem);
@@ -44,7 +48,7 @@ export function CodeReview({ id }: { id: string }) {
 	);
 	return (
 		<Section title="Review">
-			<div className="grid gap-6">
+			<div ref={body} tabIndex={-1} className="grid gap-6 outline-none">
 				{start.error && <ErrorNote>{problemText(start.error)}</ErrorNote>}
 				{running && (
 					<p className="border-canopy border-l-4 bg-lichen px-5 py-4">

@@ -90,6 +90,9 @@ test("a draft is still there after a reload, and stopping shows the review", asy
 	await expect(review).toContainText("# my draft");
 	await expect(review).toContainText("before the first loop");
 	await expect(review).not.toContainText("9000");
+	expect(
+		await review.evaluate((el) => el.contains(document.activeElement)),
+	).toBe(true);
 	await page.reload();
 	await expect(review).toContainText("# my draft");
 	await expect(

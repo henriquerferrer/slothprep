@@ -74,6 +74,28 @@ describe("a code review", () => {
 		).toBe(named);
 	});
 
+	it("tells the model's code from theirs and from plain words", () => {
+		const why = (text: string) =>
+			reviewOf(files, grade({ why: text }), meta).dimensions[0]?.why;
+		for (const code of [
+			"Replace the loop with `return [None for _ in commands]`.",
+			"Use out = sorted(x, key=len) here.",
+			"- out = [None] * 3",
+			"~~~\nx = 1\n~~~",
+			"Call heapq.heappush(heap, item) there.",
+		]) {
+			expect(why(`It works.\n${code}`), code).toBe("It works.");
+		}
+		for (const fine of [
+			"if the key is missing: you return an empty string, but the brief asks for None.",
+			"out = [] is rebuilt every time.",
+			"`out.append(None)` runs for every command, so this is O(n).",
+			"For these sizes: fine.",
+		]) {
+			expect(why(fine), fine).toBe(fine);
+		}
+	});
+
 	it("is poor when a dimension is at the lowest level", () => {
 		expect(isPoor(reviewOf(files, grade(), meta))).toBe(false);
 		const poor = grade();

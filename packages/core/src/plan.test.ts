@@ -8,6 +8,7 @@ import {
 	planOf,
 	planSources,
 	serializePlan,
+	withoutClaims,
 } from "./plan";
 import { openWorkspace } from "./workspace";
 
@@ -80,6 +81,29 @@ describe("a company plan", () => {
 		expect(p.questions.map((q) => q.inferred)).toEqual([false, true]);
 	});
 
+	it("never calls a guess reported, however it was copied", () => {
+		const p = plan(
+			draft({
+				questions: [
+					question({
+						source:
+							"How would you find a message that a queue lost? — [inferred from JD]",
+					}),
+					question({
+						source: "- Why Northwind? — [source: Glassdoor (2026-09)]",
+					}),
+					question({
+						question: "Tell me about something you owned.",
+						source: "**What they evaluate:** ownership and judgement",
+					}),
+				],
+			}),
+		);
+		expect(p.questions.map((q) => q.inferred)).toEqual([true, false, true]);
+		// What it rests on can still be shown.
+		expect(p.questions[2]?.source).toContain("ownership and judgement");
+	});
+
 	it("rejects lines that make a claim the user took back", () => {
 		const p = plan(
 			draft({
@@ -109,6 +133,28 @@ describe("a company plan", () => {
 		expect(p.questions[0]?.followUps).toHaveLength(1);
 		expect(p.topics[1]?.why).toBe("");
 		expect(p.rejectedLines).toBe(2);
+	});
+
+	it("checks topic titles, and a claim taken back after the plan was made", () => {
+		const topic = (t: string) => ({
+			topic: t,
+			stance: "go-deep" as const,
+			why: "The post asks for it.",
+		});
+		const p = plan(
+			draft({
+				topics: [
+					topic("How I designed the original queue"),
+					topic("Idempotent consumers"),
+				],
+			}),
+		);
+		expect(p.topics.map((t) => t.topic)).toEqual(["Idempotent consumers"]);
+		expect(p.rejectedLines).toBe(1);
+		const later = withoutClaims(p, ["Counts on both sides before guessing"]);
+		expect(later.questions[0]?.strong).toEqual([]);
+		expect(later.rejectedLines).toBe(2);
+		expect(withoutClaims(p, [])).toEqual(p);
 	});
 
 	it("links only stories that exist, and keeps competencies it knows", () => {

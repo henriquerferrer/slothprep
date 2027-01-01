@@ -1,3 +1,5 @@
+import { mentions } from "./names";
+
 // Everything here is counted in code. Claude is given these numbers and never
 // asked to work them out.
 
@@ -112,10 +114,7 @@ export function measureAnswer(
 		hedges: countEach(t, HEDGES),
 		i: pronoun("i"),
 		we: pronoun("we"),
-		names: names.filter((n) => {
-			const name = plain(n).trim();
-			return name !== "" && phrase(name).test(t);
-		}),
+		names: names.filter((n) => mentions(text, n)),
 	};
 }
 

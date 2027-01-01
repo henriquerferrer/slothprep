@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { makesClaim } from "./claims";
+import { claimedIn } from "./claims";
 import { askJson } from "./claude";
 import { countWords, speakingSeconds } from "./measure";
+import { numbersIn } from "./numbers";
 import { verifyQuote } from "./quotes";
 import { MODES, type Mode } from "./rehearsal-modes";
 import type { RatingName } from "./schedule";
@@ -41,15 +42,14 @@ export interface Telling extends Verdict {
 	claims: string[];
 }
 
-const NUMBER =
-	/(?:[$€£]\s?)?\d+(?:[.,]\d+)*(?:\s?(?:%|percent\b|thousand\b|million\b|billion\b|k\b|m\b|x\b))?/gi;
-
 /** Numbers in the story's result that a telling leaves out. */
 export function missingNumbers(story: Story, text: string): string[] {
-	const found = (s: string) => s.match(NUMBER)?.map((n) => n.trim()) ?? [];
-	const digits = (s: string) => s.replace(/[^\d.]/g, "").replace(/\.$/, "");
-	const said = new Set(found(text).map(digits));
-	return [...new Set(found(story.result))].filter((n) => !said.has(digits(n)));
+	const said = numbersIn(text);
+	const missing = numbersIn(story.result)
+		// Words like "one of them" are not results.
+		.filter((n) => /\d/.test(n.raw))
+		.filter((n) => !said.some((s) => s.value === n.value && s.unit === n.unit));
+	return [...new Set(missing.map((n) => n.raw))];
 }
 
 export function tellingOf(
@@ -58,7 +58,6 @@ export function tellingOf(
 	verdict: Verdict,
 	retracted: readonly string[],
 ): Telling {
-	const sentences = input.text.split(/(?<=[.!?])\s+|\n+/);
 	return {
 		...verdict,
 		changed: verdict.changed.filter((c) =>
@@ -71,7 +70,7 @@ export function tellingOf(
 		// A challenge is about one point, so the numbers need not come up.
 		numbers: input.mode === "hostile" ? [] : missingNumbers(story, input.text),
 		claims: [...new Set([...retracted, ...story.doNotClaim])].filter((c) =>
-			sentences.some((s) => makesClaim(s, c)),
+			claimedIn(input.text, c),
 		),
 	};
 }
