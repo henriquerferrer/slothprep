@@ -101,7 +101,7 @@ function scan(text: string): { blocks: Block[]; rows: StoryProblem[] } {
 	const lines = contentLines(text);
 	const blocks: Block[] = [];
 	const rows: StoryProblem[] = [];
-	const seen = new Map<string, number>();
+	const taken = new Set<string>();
 	let open: Block | null = null;
 
 	lines.forEach((line, i) => {
@@ -111,10 +111,11 @@ function scan(text: string): { blocks: Block[]; rows: StoryProblem[] } {
 			const themed = /^\[([^\]]+)\]\s*(.+)/.exec(header);
 			const title = themed?.[2]?.trim() ?? header;
 			const base = slugify(title) || "story";
-			const n = (seen.get(base) ?? 0) + 1;
-			seen.set(base, n);
+			let id = base;
+			for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+			taken.add(id);
 			open = {
-				id: n === 1 ? base : `${base}-${n}`,
+				id,
 				theme: themed?.[1]?.trim() ?? "",
 				title,
 				start: i,
@@ -214,6 +215,12 @@ function renderValue(field: Field, value: string | string[]): string {
 		.join(`${sep} `);
 }
 
+const sameStory = (a: Story, b: Story) =>
+	JSON.stringify({ ...a, line: 0 }) === JSON.stringify({ ...b, line: 0 });
+
+const commentOpenAfter = (text: string) =>
+	text.replace(/<!--[\s\S]*?-->/g, "").includes("<!--");
+
 /**
  * Rewrite the given fields of one story. Only the lines that hold those fields
  * change; everything else in the file keeps its bytes.
@@ -223,9 +230,11 @@ export function updateStory(
 	id: string,
 	patch: StoryPatch,
 ): string {
+	const before = parseStoryBank(text);
 	const block = scan(text).blocks.find((b) => b.id === id);
 	if (!block) throw new Error("There is no story with that id in the bank.");
 	const eol = text.includes("\r\n") ? "\r\n" : "\n";
+	const visible = contentLines(text);
 	// Keep each line's own ending attached so untouched lines are copied as is.
 	const lines = text.split(/(?<=\n)/);
 	const added: string[] = [];
@@ -246,25 +255,70 @@ export function updateStory(
 			if (value) added.push(`**${label}:** ${value}${eol}`);
 			continue;
 		}
+		const current = lines[at.line] ?? "";
+		const ending = /\r?\n$/.exec(current)?.[0] ?? "";
+		if (current.slice(0, current.length - ending.length) !== visible[at.line]) {
+			throw new Error(
+				`The ${label} line has a hidden comment on it. Edit that line in the file so the comment is not lost.`,
+			);
+		}
 		if (!value) {
 			removed.add(at.line);
 			continue;
 		}
-		const current = lines[at.line] ?? "";
-		const ending = /\r?\n$/.exec(current)?.[0] ?? "";
 		const m = FIELD_LINE.exec(current.slice(0, current.length - ending.length));
 		lines[at.line] = `${m?.[1] ?? ""}**${m?.[2] ?? label}:** ${value}${ending}`;
 	}
 
-	if (added.length > 0) {
-		const last = lines[block.end - 1] ?? "";
-		if (!last.endsWith("\n")) lines[block.end - 1] = last + eol;
+	let insertAt = block.end;
+	while (
+		insertAt < lines.length &&
+		commentOpenAfter(lines.slice(0, insertAt).join(""))
+	) {
+		insertAt++;
 	}
-	return [
-		...lines.slice(0, block.end).filter((_, i) => !removed.has(i)),
+	if (added.length > 0) {
+		const last = lines[insertAt - 1] ?? "";
+		if (!last.endsWith("\n")) lines[insertAt - 1] = last + eol;
+	}
+	const next = [
+		...lines.slice(0, insertAt).filter((_, i) => !removed.has(i)),
 		...added,
-		...lines.slice(block.end),
+		...lines.slice(insertAt),
 	].join("");
+
+	// Last line of defence for the user's file: read the result back and refuse
+	// it unless this story changed as asked and every other one is the same.
+	const after = parseStoryBank(next);
+	const intact =
+		after.problems.length === before.problems.length &&
+		after.stories.length === before.stories.length &&
+		after.stories.every((story, i) => {
+			const old = before.stories[i];
+			if (!old) return false;
+			return sameStory(
+				old.id === id ? { ...old, ...readBack(patch) } : old,
+				story,
+			);
+		});
+	if (!intact) {
+		throw new Error(
+			"This edit would change other parts of your story bank, so it was not saved. Edit the file directly.",
+		);
+	}
+	return next;
+}
+
+/** The patched fields as they should read once written. */
+function readBack(patch: StoryPatch): Partial<Story> {
+	return Object.fromEntries(
+		Object.entries(patch).flatMap(([key, raw]) => {
+			if (raw === undefined) return [];
+			const field = key as Field;
+			const value = renderValue(field, raw);
+			return [[key, isListField(field) ? splitList(field, value) : value]];
+		}),
+	);
 }
 
 export interface CoverageRow {

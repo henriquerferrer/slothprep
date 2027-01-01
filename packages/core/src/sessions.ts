@@ -23,19 +23,26 @@ export const TurnSchema = z.object({
 });
 export type Turn = z.infer<typeof TurnSchema>;
 
+// YAML reads a key with nothing after it as null.
+const blank = (v: unknown) => v ?? undefined;
+
 const FrontMatterSchema = z.looseObject({
 	company: z.string().min(1),
-	role: z.string().default(""),
+	role: z.preprocess(blank, z.string().default("")),
 	round: RoundSchema,
 	date: z.iso.date(),
-	interviewer_role: z.string().optional(),
+	interviewer_role: z.preprocess(blank, z.string().optional()),
 	source: z.enum(["debrief", "practice", "mock", "manual"]).default("manual"),
 });
 
 export const SessionSchema = FrontMatterSchema.extend({
+	/** Text in the file that belongs to no question. */
+	notes: z.string().default(""),
 	turns: z.array(TurnSchema),
 });
-export type Session = z.infer<typeof SessionSchema>;
+export type Session = z.output<typeof SessionSchema>;
+
+const normalBreaks = (s: string) => s.replace(/\r\n|[\r\u2028\u2029]/g, "\n");
 
 const MARKER =
 	/^(\\*)(## Q\d|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:)/;
@@ -61,14 +68,15 @@ export class SessionFormatError extends Error {
 }
 
 export function parseSession(text: string): Session {
-	const lines = text.replaceAll("\r\n", "\n").split("\n");
+	const lines = normalBreaks(text.replace(/^\uFEFF/, "")).split("\n");
 	const close = lines.indexOf("---", 1);
 	if (lines[0] !== "---" || close === -1) {
 		throw new SessionFormatError("The file has no front matter.");
 	}
 	let raw: unknown;
 	try {
-		raw = parse(lines.slice(1, close).join("\n"));
+		// Warnings would print the offending line, which is the user's text.
+		raw = parse(lines.slice(1, close).join("\n"), { logLevel: "error" });
 	} catch {
 		// The YAML error quotes the file, so it is not passed on.
 		throw new SessionFormatError("The front matter is not valid YAML.");
@@ -88,15 +96,20 @@ export function parseSession(text: string): Session {
 		competencies: string[];
 		answer: string[];
 	}[] = [];
-	let into: string[] | null = null;
+	const notes: string[] = [];
+	let into = notes;
 	for (const line of lines.slice(close + 1)) {
-		if (/^## Q\d+\s*$/.test(line)) {
+		if (/^## Q\d+\b/.test(line)) {
 			turns.push({ question: [], competencies: [], answer: [] });
-			into = null;
+			into = notes;
+			if (notes.at(-1)?.trim()) notes.push("");
 			continue;
 		}
 		const turn = turns.at(-1);
-		if (!turn) continue;
+		if (!turn) {
+			notes.push(line);
+			continue;
+		}
 		const speaker = /^\*\*(Interviewer|Candidate):\*\*[ \t]?(.*)$/.exec(line);
 		const tags = /^<!-- competency:\s*(.*?)\s*-->\s*$/.exec(line);
 		if (speaker) {
@@ -108,12 +121,13 @@ export function parseSession(text: string): Session {
 				.map((t) => t.trim())
 				.filter(Boolean);
 		} else {
-			into?.push(line);
+			into.push(line);
 		}
 	}
 	const join = (l: string[]) => unescapeMarkers(l.join("\n").trim());
 	return SessionSchema.parse({
 		...front.data,
+		notes: join(notes),
 		turns: turns.map((t) => ({
 			question: join(t.question),
 			competencies: t.competencies,
@@ -122,9 +136,12 @@ export function parseSession(text: string): Session {
 	});
 }
 
-export function serializeSession(session: Session): string {
+export function serializeSession(
+	session: z.input<typeof SessionSchema>,
+): string {
 	const {
 		turns,
+		notes,
 		company,
 		role,
 		round,
@@ -145,16 +162,18 @@ export function serializeSession(session: Session): string {
 		},
 		{ lineWidth: 0 },
 	);
+	const spoken = (s: string) => escapeMarkers(normalBreaks(s).trim());
 	const body = turns.map((t, i) => {
 		const tags = t.competencies.map((c) => slugify(c)).filter(Boolean);
 		return [
 			`## Q${i + 1}`,
-			`**Interviewer:** ${escapeMarkers(t.question.trim())}`,
+			`**Interviewer:** ${spoken(t.question)}`,
 			...(tags.length ? [`<!-- competency: ${tags.join(", ")} -->`] : []),
-			`**Candidate:** ${escapeMarkers(t.answer.trim())}`,
+			`**Candidate:** ${spoken(t.answer)}`,
 		].join("\n");
 	});
-	return `---\n${front}---\n\n${body.join("\n\n")}\n`;
+	const blocks = notes.trim() ? [spoken(notes), ...body] : body;
+	return `---\n${front}---\n\n${blocks.join("\n\n")}\n`;
 }
 
 export function sessionFileName(

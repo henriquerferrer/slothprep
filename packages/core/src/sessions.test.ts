@@ -1,11 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import {
-	parseSession,
-	type Session,
-	serializeSession,
-	sessionFileName,
-} from "./sessions";
+import { describe, expect, it, vi } from "vitest";
+import { parseSession, serializeSession, sessionFileName } from "./sessions";
 
 const DIR = new URL(
 	"../../../fixtures/career-ops/interview-prep/sessions/",
@@ -45,12 +40,12 @@ describe("sessions", () => {
 	});
 
 	it("keeps an answer that contains format markers inside one answer", () => {
-		const s: Session = {
+		const s = {
 			company: "a: b # c",
 			role: "r",
-			round: "behavioral",
+			round: "behavioral" as const,
 			date: "2027-01-01",
-			source: "mock",
+			source: "mock" as const,
 			turns: [
 				{
 					question: "q",
@@ -63,6 +58,60 @@ describe("sessions", () => {
 		expect(back.turns).toHaveLength(1);
 		expect(back.company).toBe("a: b # c");
 		expect(back.turns[0]?.answer).toContain("fake");
+	});
+
+	it("keeps text that contains unusual line breaks", () => {
+		const s = {
+			company: "a",
+			role: "r",
+			round: "final" as const,
+			date: "2027-01-01",
+			source: "mock" as const,
+			turns: [
+				{ question: "a\u2029b", competencies: [], answer: "x\u2028y\rz" },
+			],
+		};
+		expect(parseSession(serializeSession(s)).turns[0]).toMatchObject({
+			question: "a\nb",
+			answer: "x\ny\nz",
+		});
+	});
+
+	const file = (front: string, body: string) =>
+		`---\ncompany: a\nround: final\ndate: 2027-01-01\n${front}---\n\n${body}`;
+
+	it("keeps notes written outside a question", () => {
+		const s = parseSession(
+			file(
+				"",
+				"Went well.\n\n## Q1\nlate start\n**Interviewer:** q\n**Candidate:** a\n",
+			),
+		);
+		expect(s.notes).toBe("Went well.\n\nlate start");
+		expect(parseSession(serializeSession(s)).notes).toBe(s.notes);
+	});
+
+	it("reads question headings that carry a title", () => {
+		const s = parseSession(
+			file(
+				"",
+				"## Q1\n**Interviewer:** q\n**Candidate:** a\n\n## Q2: Conflict\n**Interviewer:** q2\n**Candidate:** a2\n",
+			),
+		);
+		expect(s.turns.map((t) => t.answer)).toEqual(["a", "a2"]);
+	});
+
+	it("accepts blank optional fields", () => {
+		const s = parseSession(file("role:\ninterviewer_role:\n", ""));
+		expect(s.role).toBe("");
+		expect(s.interviewer_role).toBeUndefined();
+	});
+
+	it("does not let the YAML parser print the file", () => {
+		const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+		parseSession(file("notes_extra: !SecretCo offer\n", ""));
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
 	});
 
 	it("rejects a file without valid front matter, without quoting it", () => {

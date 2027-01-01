@@ -1,18 +1,20 @@
 import { randomUUID } from "node:crypto";
 import {
+	chmodSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, normalize, relative, sep } from "node:path";
 import { careerOpsStatus } from "./career-ops";
 import { type Prep, parsePrep } from "./prep";
 import { parseReport, type Report } from "./reports";
-import { parseSession, type Session } from "./sessions";
+import { parseSession, type Session, SessionFormatError } from "./sessions";
 import { parseStoryBank } from "./stories";
 import { slugify } from "./text";
 import {
@@ -74,7 +76,7 @@ export type Workspace = ReturnType<typeof openWorkspace>;
 
 const posix = (p: string) => p.split(sep).join("/");
 const reasonOf = (e: unknown) =>
-	e instanceof Error && e.name === "SessionFormatError"
+	e instanceof WorkspaceError || e instanceof SessionFormatError
 		? e.message
 		: "The file could not be read.";
 
@@ -113,10 +115,21 @@ export function openWorkspace(dir: string | undefined) {
 				`${rel} points outside the files slothprep reads.`,
 			);
 		}
+		let bytes: Buffer;
 		try {
-			return readFileSync(abs, "utf8");
+			bytes = readFileSync(abs);
 		} catch {
 			throw new WorkspaceError(`${rel} could not be read.`);
+		}
+		try {
+			// Strict, because saving a file decoded loosely would damage it.
+			return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+				bytes,
+			);
+		} catch {
+			throw new WorkspaceError(
+				`${rel} is not UTF-8 text. Convert it to UTF-8 first.`,
+			);
 		}
 	}
 
@@ -143,7 +156,11 @@ export function openWorkspace(dir: string | undefined) {
 		if (realParent !== base && !inside(base, realParent) && !creatingPrep) {
 			throw new WorkspaceError(`${rel} points outside ${PREP}/.`);
 		}
-		mkdirSync(dirname(abs), { recursive: true });
+		try {
+			mkdirSync(dirname(abs), { recursive: true });
+		} catch {
+			throw new WorkspaceError(`The folder for ${rel} could not be created.`);
+		}
 		const target = real(abs) ?? abs;
 		if (target !== abs && !inside(base, target)) {
 			throw new WorkspaceError(`${rel} points outside ${PREP}/.`);
@@ -156,6 +173,7 @@ export function openWorkspace(dir: string | undefined) {
 		const tmp = `${target}.${randomUUID()}.tmp`;
 		try {
 			writeFileSync(tmp, content, { flag: "wx" });
+			if (real(target)) chmodSync(tmp, statSync(target).mode);
 			renameSync(tmp, target);
 		} catch {
 			rmSync(tmp, { force: true });
@@ -208,17 +226,31 @@ export function openWorkspace(dir: string | undefined) {
 	const isCompanyPrep = (text: string) =>
 		/^#\s+Interview Intel:/im.test(text) || /^###\s+Round\s+\d+:/im.test(text);
 
-	function prepFiles(): { name: string; text: string }[] {
-		return list(PREP, ".md").flatMap((name) => {
-			if (NOT_PREP.has(name)) return [];
-			const text = read(`${PREP}/${name}.md`);
-			return text === null ? [] : [{ name, text }];
-		});
+	function scanPrep() {
+		const files: { name: string; text: string }[] = [];
+		const problems: FileProblem[] = [];
+		for (const name of list(PREP, ".md")) {
+			if (NOT_PREP.has(name)) continue;
+			const path = `${PREP}/${name}.md`;
+			try {
+				const text = read(path);
+				if (text !== null) files.push({ name, text });
+			} catch (e) {
+				problems.push({ path, reason: reasonOf(e) });
+			}
+		}
+		return { files, problems };
 	}
 
+	/** Files that could not be read and are missing from the lists. */
+	const problems = (): FileProblem[] => [
+		...scanPrep().problems,
+		...sessions().problems,
+	];
+
 	function notes(): { id: string; title: string }[] {
-		return prepFiles()
-			.filter((f) => !isCompanyPrep(f.text))
+		return scanPrep()
+			.files.filter((f) => !isCompanyPrep(f.text))
 			.map((f) => ({
 				id: f.name,
 				title: /^#\s+(.+)$/m.exec(f.text)?.[1]?.trim() ?? f.name,
@@ -233,8 +265,13 @@ export function openWorkspace(dir: string | undefined) {
 		);
 
 	function report(path: string | null | undefined): Report | null {
-		const text = path ? read(path) : null;
-		return text === null ? null : parseReport(text);
+		// One bad link in the tracker must not take the whole list down.
+		try {
+			const text = path ? read(path) : null;
+			return text === null ? null : parseReport(text);
+		} catch {
+			return null;
+		}
 	}
 
 	/** Every role with a prep file, a live application or a listed interview. */
@@ -275,7 +312,7 @@ export function openWorkspace(dir: string | undefined) {
 
 		const rows = tracker();
 		const reportFiles = list("reports", ".md");
-		for (const { name, text } of prepFiles()) {
+		for (const { name, text } of scanPrep().files) {
 			if (!isCompanyPrep(text)) continue;
 			const prep = parsePrep(text);
 			const file =
@@ -324,6 +361,7 @@ export function openWorkspace(dir: string | undefined) {
 		stories,
 		sessions,
 		notes,
+		problems,
 		tracker,
 		interviews,
 		companies,

@@ -168,6 +168,52 @@ describe("updateStory", () => {
 	});
 });
 
+describe("updateStory never damages the rest of the bank", () => {
+	const A = "**A (Action):**";
+
+	it("gives every story its own id, even when titles look like ids", () => {
+		const text = `### T\n${A} one\n### T\n${A} two\n### T 2\n${A} three\n`;
+		const ids = parseStoryBank(text).stories.map((s) => s.id);
+		expect(new Set(ids).size).toBe(3);
+		const next = updateStory(text, ids[2] ?? "", { action: "changed" });
+		expect(parseStoryBank(next).stories.map((s) => s.action)).toEqual([
+			"one",
+			"two",
+			"changed",
+		]);
+	});
+
+	it.each([
+		[
+			"opens",
+			`### S\n${A} a\n**R (Result):** old <!-- draft:\n### Old\n${A} hidden\n-->\n`,
+		],
+		[
+			"closes",
+			`### S\n${A} a\n<!-- note\n--> **R (Result):** old\n### B\n${A} b <!-- x -->\n`,
+		],
+		["sits beside", `### S\n${A} a\n**R (Result):** old <!-- keep me -->\n`],
+	])("refuses to rewrite a line where a comment %s", (_n, text) => {
+		expect(() => updateStory(text, "s", { result: "new" })).toThrow(/comment/);
+	});
+
+	it("adds new fields after a comment that is still open", () => {
+		const text = `### S\n${A} a <!-- verify\nthis -->\n\n### B\n${A} b\n`;
+		const next = updateStory(text, "s", { firstLine: "Hi." });
+		expect(parseStoryBank(next).stories[0]?.firstLine).toBe("Hi.");
+		expect(next).toContain("<!-- verify\nthis -->");
+	});
+
+	it("does not let a value close a stray comment", () => {
+		const text = `### C\n${A} c\n**R (Result):** r\n### A\n${A} a\nstray <!-- here\n### B\n${A} b\n`;
+		const next = updateStory(text, "c", { result: "5s --> 1s <!-- x" });
+		expect(parseStoryBank(next).stories.map((s) => s.title)).toEqual(
+			parseStoryBank(text).stories.map((s) => s.title),
+		);
+		expect(parseStoryBank(next).stories[0]?.result).toBe("5s -- > 1s <! -- x");
+	});
+});
+
 describe("coverage", () => {
 	it("maps tags to competencies and names the gaps", () => {
 		const { stories } = parseStoryBank(BANK);

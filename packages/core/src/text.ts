@@ -9,9 +9,13 @@ export function slugify(text: string): string {
 		.replace(/^-+|-+$/g, "");
 }
 
-/** One line of text that cannot open an HTML comment. */
+/** One line of text that can neither open nor close an HTML comment. */
 export function singleLine(text: string): string {
-	return text.replace(/\s+/g, " ").trim().replaceAll("<!--", "<! --");
+	return text
+		.replace(/\s+/g, " ")
+		.trim()
+		.replaceAll("<!--", "<! --")
+		.replaceAll("-->", "-- >");
 }
 
 export function splitLines(text: string): string[] {

@@ -1,8 +1,10 @@
 import {
+	chmodSync,
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -66,6 +68,28 @@ describe("reading", () => {
 		expect(() => openWorkspace(tmpdir())).toThrow(WorkspaceError);
 	});
 
+	it("skips one unreadable company file and reports it", () => {
+		writeFileSync(join(root, "secret.txt"), "x");
+		symlinkSync(join(root, "secret.txt"), join(root, "interview-prep/out.md"));
+		const tracker = join(root, "data/applications.md");
+		writeFileSync(
+			tracker,
+			readFileSync(tracker, "utf8").replace(
+				"reports/002-halcyon",
+				"reports/old/002-halcyon",
+			),
+		);
+		const ws = openWorkspace(root);
+		expect(ws.companies().map((c) => c.company)).toEqual([
+			"Halcyon Health",
+			"Northwind Robotics",
+		]);
+		expect(ws.notes()).toHaveLength(1);
+		expect(ws.problems()).toEqual([
+			{ path: "interview-prep/out.md", reason: expect.any(String) },
+		]);
+	});
+
 	it("does not read outside the paths it lists", () => {
 		const ws = openWorkspace(root);
 		writeFileSync(join(root, ".env"), "KEY=1");
@@ -112,6 +136,36 @@ describe("writing", () => {
 		expect(() =>
 			ws.write("interview-prep/story-bank.md", "mine", { expected: before }),
 		).toThrow(/changed/);
+	});
+
+	it("refuses a file that is not UTF-8, so saving cannot damage it", () => {
+		const bank = join(root, "interview-prep/story-bank.md");
+		writeFileSync(bank, Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+		expect(() => openWorkspace(root).stories()).toThrow(/UTF-8/);
+	});
+
+	it("keeps a byte order mark and the file's permissions", () => {
+		const bank = join(root, "interview-prep/story-bank.md");
+		writeFileSync(bank, "\uFEFFhello");
+		chmodSync(bank, 0o600);
+		const ws = openWorkspace(root);
+		const before = ws.read("interview-prep/story-bank.md") ?? "";
+		ws.write("interview-prep/story-bank.md", `${before}!`, {
+			expected: before,
+		});
+		expect(readFileSync(bank, "utf8")).toBe("\uFEFFhello!");
+		expect(statSync(bank).mode & 0o777).toBe(0o600);
+	});
+
+	it("reports a dangling folder link without an absolute path", () => {
+		symlinkSync(join(root, "nowhere"), join(root, "interview-prep/gone"));
+		try {
+			openWorkspace(root).write("interview-prep/gone/x.json", "x");
+			expect.unreachable();
+		} catch (e) {
+			expect(e).toBeInstanceOf(WorkspaceError);
+			expect(String(e)).not.toContain(root);
+		}
 	});
 
 	it("never replaces an existing file when asked to create one", () => {
