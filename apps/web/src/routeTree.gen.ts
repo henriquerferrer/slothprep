@@ -25,9 +25,13 @@ import { Route as MockIdRouteImport } from './routes/mock/$id'
 import { Route as MockBriefingRouteImport } from './routes/mock/briefing'
 import { Route as MockNamesRouteImport } from './routes/mock/names'
 import { Route as NotesIdRouteImport } from './routes/notes/$id'
+import { Route as PresentIndexRouteImport } from './routes/present/index'
 import { Route as StoriesIndexRouteImport } from './routes/stories/index'
 import { Route as StoriesIdRouteImport } from './routes/stories/$id'
 import { Route as DrillsAttemptsIdRouteImport } from './routes/drills/attempts/$id'
+import { Route as PresentIdIndexRouteImport } from './routes/present/$id/index'
+import { Route as PresentIdTalkRouteImport } from './routes/present/$id/talk'
+import { Route as PresentReportTalkRouteImport } from './routes/present/report/$talk'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -109,6 +113,11 @@ const NotesIdRoute = NotesIdRouteImport.update({
   path: '/notes/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PresentIndexRoute = PresentIndexRouteImport.update({
+  id: '/present/',
+  path: '/present/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StoriesIndexRoute = StoriesIndexRouteImport.update({
   id: '/stories/',
   path: '/stories/',
@@ -122,6 +131,21 @@ const StoriesIdRoute = StoriesIdRouteImport.update({
 const DrillsAttemptsIdRoute = DrillsAttemptsIdRouteImport.update({
   id: '/drills/attempts/$id',
   path: '/drills/attempts/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PresentIdIndexRoute = PresentIdIndexRouteImport.update({
+  id: '/present/$id/',
+  path: '/present/$id/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PresentIdTalkRoute = PresentIdTalkRouteImport.update({
+  id: '/present/$id/talk',
+  path: '/present/$id/talk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PresentReportTalkRoute = PresentReportTalkRouteImport.update({
+  id: '/present/report/$talk',
+  path: '/present/report/$talk',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -143,8 +167,12 @@ export interface FileRoutesByFullPath {
   '/drills/': typeof DrillsIndexRoute
   '/history/': typeof HistoryIndexRoute
   '/mock/': typeof MockIndexRoute
+  '/present/': typeof PresentIndexRoute
   '/stories/': typeof StoriesIndexRoute
   '/drills/attempts/$id': typeof DrillsAttemptsIdRoute
+  '/present/$id/talk': typeof PresentIdTalkRoute
+  '/present/report/$talk': typeof PresentReportTalkRoute
+  '/present/$id/': typeof PresentIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -164,8 +192,12 @@ export interface FileRoutesByTo {
   '/drills': typeof DrillsIndexRoute
   '/history': typeof HistoryIndexRoute
   '/mock': typeof MockIndexRoute
+  '/present': typeof PresentIndexRoute
   '/stories': typeof StoriesIndexRoute
   '/drills/attempts/$id': typeof DrillsAttemptsIdRoute
+  '/present/$id/talk': typeof PresentIdTalkRoute
+  '/present/report/$talk': typeof PresentReportTalkRoute
+  '/present/$id': typeof PresentIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -186,8 +218,12 @@ export interface FileRoutesById {
   '/drills/': typeof DrillsIndexRoute
   '/history/': typeof HistoryIndexRoute
   '/mock/': typeof MockIndexRoute
+  '/present/': typeof PresentIndexRoute
   '/stories/': typeof StoriesIndexRoute
   '/drills/attempts/$id': typeof DrillsAttemptsIdRoute
+  '/present/$id/talk': typeof PresentIdTalkRoute
+  '/present/report/$talk': typeof PresentReportTalkRoute
+  '/present/$id/': typeof PresentIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -209,8 +245,12 @@ export interface FileRouteTypes {
     | '/drills/'
     | '/history/'
     | '/mock/'
+    | '/present/'
     | '/stories/'
     | '/drills/attempts/$id'
+    | '/present/$id/talk'
+    | '/present/report/$talk'
+    | '/present/$id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -230,8 +270,12 @@ export interface FileRouteTypes {
     | '/drills'
     | '/history'
     | '/mock'
+    | '/present'
     | '/stories'
     | '/drills/attempts/$id'
+    | '/present/$id/talk'
+    | '/present/report/$talk'
+    | '/present/$id'
   id:
     | '__root__'
     | '/'
@@ -251,8 +295,12 @@ export interface FileRouteTypes {
     | '/drills/'
     | '/history/'
     | '/mock/'
+    | '/present/'
     | '/stories/'
     | '/drills/attempts/$id'
+    | '/present/$id/talk'
+    | '/present/report/$talk'
+    | '/present/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -273,8 +321,12 @@ export interface RootRouteChildren {
   DrillsIndexRoute: typeof DrillsIndexRoute
   HistoryIndexRoute: typeof HistoryIndexRoute
   MockIndexRoute: typeof MockIndexRoute
+  PresentIndexRoute: typeof PresentIndexRoute
   StoriesIndexRoute: typeof StoriesIndexRoute
   DrillsAttemptsIdRoute: typeof DrillsAttemptsIdRoute
+  PresentIdTalkRoute: typeof PresentIdTalkRoute
+  PresentReportTalkRoute: typeof PresentReportTalkRoute
+  PresentIdIndexRoute: typeof PresentIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -391,6 +443,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/present/': {
+      id: '/present/'
+      path: '/present'
+      fullPath: '/present/'
+      preLoaderRoute: typeof PresentIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/stories/': {
       id: '/stories/'
       path: '/stories'
@@ -410,6 +469,27 @@ declare module '@tanstack/react-router' {
       path: '/drills/attempts/$id'
       fullPath: '/drills/attempts/$id'
       preLoaderRoute: typeof DrillsAttemptsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/present/$id/': {
+      id: '/present/$id/'
+      path: '/present/$id'
+      fullPath: '/present/$id/'
+      preLoaderRoute: typeof PresentIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/present/$id/talk': {
+      id: '/present/$id/talk'
+      path: '/present/$id/talk'
+      fullPath: '/present/$id/talk'
+      preLoaderRoute: typeof PresentIdTalkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/present/report/$talk': {
+      id: '/present/report/$talk'
+      path: '/present/report/$talk'
+      fullPath: '/present/report/$talk'
+      preLoaderRoute: typeof PresentReportTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -433,8 +513,12 @@ const rootRouteChildren: RootRouteChildren = {
   DrillsIndexRoute: DrillsIndexRoute,
   HistoryIndexRoute: HistoryIndexRoute,
   MockIndexRoute: MockIndexRoute,
+  PresentIndexRoute: PresentIndexRoute,
   StoriesIndexRoute: StoriesIndexRoute,
   DrillsAttemptsIdRoute: DrillsAttemptsIdRoute,
+  PresentIdTalkRoute: PresentIdTalkRoute,
+  PresentReportTalkRoute: PresentReportTalkRoute,
+  PresentIdIndexRoute: PresentIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

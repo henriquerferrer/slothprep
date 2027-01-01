@@ -74,6 +74,15 @@ Speech: [Parakeet](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3)
 (Kyutai), both CC BY 4.0, Silero VAD and Smart Turn, run with
 [mlx-audio](https://github.com/Blaizzy/mlx-audio).
 
+## Presentations
+
+Slides are Markdown files in `interview-prep/presentations/`, with a line of
+three dashes between slides; add them there or on the page. You talk to them,
+with the arrow keys or a clicker, while a panel cuts in with questions. Then you
+see which slides you read out word for word, which numbers you said differently
+from the slide, time and pace, and what Claude says came across. Pictures are not
+shown. PowerPoint files have to be written out as Markdown first.
+
 ## Drills
 
 Needs Python 3.10 or later (`SLOTHPREP_PYTHON` picks another one). Your solution

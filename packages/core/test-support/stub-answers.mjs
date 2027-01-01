@@ -15,6 +15,14 @@ export default function answers(title, input) {
 			return {
 				challenge: `How do you know that was you, and not luck? (${JSON.parse(input).earlier.length + 1})`,
 			};
+		case "PanelQuestion": {
+			const { slide, earlier } = JSON.parse(input);
+			return {
+				question: `On “${slide.title}”: what would break first? (${earlier.length + 1})`,
+			};
+		}
+		case "TalkVerdict":
+			return talkVerdict(JSON.parse(input));
 		default:
 			return {};
 	}
@@ -99,6 +107,33 @@ function verdict({ said, claims }) {
 		],
 		changed: [{ said: "nobody said this at all", story: "Something else" }],
 		next: "Say the number before you explain it.",
+	};
+}
+
+/** Clear, with one quote that nobody said. */
+function talkVerdict({ talk, answers }) {
+	const first = talk.find((t) => t.said);
+	return {
+		takeaway: "Parcels are not lost any more.",
+		clear: "yes",
+		points: [
+			{
+				slide: first.slide,
+				what: "Say what it cost before you say how it worked.",
+				quote: first.said.split(/\s+/).slice(0, 5).join(" "),
+			},
+			{
+				slide: first.slide,
+				what: "Slow down here.",
+				quote: "I personally saved the whole company",
+			},
+		],
+		answers: answers.map(({ question }) => ({
+			question,
+			status: "thin",
+			gap: "You did not say what you would do about it.",
+		})),
+		next: "Start with the customer.",
 	};
 }
 

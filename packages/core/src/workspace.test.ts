@@ -26,6 +26,43 @@ beforeEach(() => {
 	cpSync(FIXTURE, root, { recursive: true });
 });
 
+describe("presentations", () => {
+	it("lists decks with their titles and passes over what has no slides", () => {
+		const ws = openWorkspace(root);
+		writeFileSync(
+			join(root, "interview-prep/presentations/empty.md"),
+			"\n---\n",
+		);
+		expect(ws.decks().decks.map((d) => [d.id, d.deck.title])).toEqual([
+			[
+				"moving-parcels-without-losing-any",
+				"Moving parcels without losing any",
+			],
+		]);
+		expect(ws.decks().decks[0]?.deck.slides).toHaveLength(5);
+		expect(ws.notes().map((n) => n.id)).not.toContain("presentations");
+	});
+
+	it("reports a deck that cannot be read", () => {
+		writeFileSync(
+			join(root, "interview-prep/presentations/latin.md"),
+			Buffer.from([0x23, 0x20, 0xe9]),
+		);
+		const { decks, problems } = openWorkspace(root).decks();
+		expect(decks).toHaveLength(1);
+		expect(problems[0]?.path).toBe("interview-prep/presentations/latin.md");
+	});
+
+	it("finds a free file name for a new deck", () => {
+		const ws = openWorkspace(root);
+		expect(ws.newDeckId("Moving parcels without losing any")).toBe(
+			"moving-parcels-without-losing-any-2",
+		);
+		expect(ws.newDeckId("Zwölf Wege")).toBe("zwolf-wege");
+		expect(ws.newDeckId("…")).toBe("presentation");
+	});
+});
+
 describe("reading", () => {
 	it("joins a company's prep file, report and sessions", () => {
 		const companies = openWorkspace(root).companies();

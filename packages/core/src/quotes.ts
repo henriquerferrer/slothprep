@@ -87,11 +87,13 @@ function sentencesOf(text: string): string[] {
  */
 export function checkedText(
 	text: string,
-	said: readonly string[],
+	/** What may be quoted, in all sentences or in this one. */
+	sources: readonly string[] | ((sentence: string) => readonly string[]),
 ): { text: string; dropped: number } {
 	const sentences = sentencesOf(text);
-	const kept = sentences.filter(
-		(s) =>
+	const kept = sentences.filter((s) => {
+		const said = typeof sources === "function" ? sources(s) : sources;
+		return (
 			[...s.matchAll(QUOTED)].every(
 				([, double, single]) =>
 					tokens(double ?? single ?? "").length < MIN_WORDS ||
@@ -99,7 +101,8 @@ export function checkedText(
 			) &&
 			(s.match(COUNT) ?? []).every((c) =>
 				said.some((a) => a.toLowerCase().includes(c.toLowerCase())),
-			),
-	);
+			)
+		);
+	});
 	return { text: kept.join(" "), dropped: sentences.length - kept.length };
 }

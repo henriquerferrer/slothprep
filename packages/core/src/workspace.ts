@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join, normalize, relative, sep } from "node:path";
 import { careerOpsStatus } from "./career-ops";
+import { type Deck, parseDeck } from "./deck";
 import { type Prep, parsePrep } from "./prep";
 import { NOT_PREP } from "./prep-files";
 import { parseReport, type Report } from "./reports";
@@ -51,6 +52,7 @@ const LIVE_STATUS = /^(responded|interview|offer)$/i;
 
 const PROGRESS = `${PREP}/progress.json`;
 export const STORY_BANK = `${PREP}/story-bank.md`;
+export const deckPath = (id: string) => `${PREP}/presentations/${id}.md`;
 
 export interface FileProblem {
 	path: string;
@@ -237,6 +239,33 @@ export function openWorkspace(dir: string | undefined) {
 		return { sessions: out, problems };
 	}
 
+	function decks(): {
+		decks: { id: string; text: string; deck: Deck }[];
+		problems: FileProblem[];
+	} {
+		const found: { id: string; text: string; deck: Deck }[] = [];
+		const problems: FileProblem[] = [];
+		for (const id of list(`${PREP}/presentations`, ".md")) {
+			try {
+				const text = read(deckPath(id));
+				const deck = parseDeck(text ?? "");
+				if (text && deck.slides.length > 0) found.push({ id, text, deck });
+			} catch (e) {
+				problems.push({ path: deckPath(id), reason: reasonOf(e) });
+			}
+		}
+		return { decks: found, problems };
+	}
+
+	/** A file name for a new deck that no file has yet. */
+	function newDeckId(title: string): string {
+		const base = slugify(title).slice(0, 80) || "presentation";
+		const taken = new Set(list(`${PREP}/presentations`, ".md"));
+		let id = base;
+		for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+		return id;
+	}
+
 	/** What was practised and when it is due. A damaged file gives a problem. */
 	function progress():
 		| { progress: Progress; problem: null }
@@ -300,6 +329,7 @@ export function openWorkspace(dir: string | undefined) {
 		}),
 		...scanPrep().problems,
 		...sessions().problems,
+		...decks().problems,
 		...[progress().problem].filter((p) => p !== null),
 	];
 
@@ -418,6 +448,8 @@ export function openWorkspace(dir: string | undefined) {
 	}
 
 	return {
+		decks,
+		newDeckId,
 		root,
 		read,
 		write,

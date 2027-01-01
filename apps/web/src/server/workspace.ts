@@ -39,16 +39,19 @@ const getToday = createServerFn({ method: "GET" }).handler(async () => {
 		.sort((a, b) => (a.at ?? "9999").localeCompare(b.at ?? "9999"));
 	const { stories, problems } = storiesIfReadable();
 	const { sessions } = ws.sessions();
-	const { dueItems, schedule } = await import("@slothprep/core/schedule");
+	const { dueItems, isGone, schedule } = await import(
+		"@slothprep/core/schedule"
+	);
 	const { readiness } = await import("@slothprep/core/readiness");
 	const { drillRoom } = await import("./drills.server");
 	const { readProgress } = await import("./progress.server");
 	const { progress, problem } = readProgress();
-	// A story deleted from the bank cannot be told any more.
-	const gone = (i: { key: string; kind: string }) =>
-		i.kind === "story" &&
-		stories.length > 0 &&
-		!stories.some((s) => i.key === `story:${s.id}`);
+	const talks = ws.decks();
+	const there = {
+		stories: stories.length > 0 ? stories.map((s) => s.id) : null,
+		decks: talks.problems.length > 0 ? null : talks.decks.map((d) => d.id),
+	};
+	const gone = (i: Parameters<typeof isGone>[0]) => isGone(i, there);
 	const fresh = drillRoom().drills.find(
 		(d) => progress && !progress.items[`drill:${d.id}`],
 	);

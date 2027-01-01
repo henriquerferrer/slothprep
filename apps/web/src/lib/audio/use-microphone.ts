@@ -29,6 +29,8 @@ export function useMicrophone(on: {
 	/** Keeps the microphone open between two answers. */
 	stay?: () => boolean;
 	onSaid: (said: Said) => void;
+	/** Every reply, also when nothing new was said. Words have their times. */
+	onHeard?: (heard: Heard) => void;
 	onOver: (said: Said) => void;
 }) {
 	const [state, setState] = useState<"off" | Hearing>("off");
@@ -111,6 +113,7 @@ export function useMicrophone(on: {
 					});
 					if (!current()) return;
 					setSeconds(earlier + heard.seconds);
+					latest.current.onHeard?.(heard);
 					if (heard.words.length > 0) {
 						latest.current.onSaid(joinSaid(before, heard));
 					}
@@ -126,6 +129,7 @@ export function useMicrophone(on: {
 					heard = await stopListening({ data: { key } });
 					if (!current()) return;
 				}
+				latest.current.onHeard?.(heard);
 				const lost = mic.current?.lost() ?? false;
 				cancel();
 				if (left) close();
@@ -170,6 +174,11 @@ export function useMicrophone(on: {
 		cancel,
 		/** Switches the microphone off when it was kept open. */
 		close,
+		/** Seconds since this recording began, 0 until it does. */
+		at: useCallback(
+			() => (early.current ? 0 : (mic.current?.seconds() ?? 0)),
+			[],
+		),
 		level: useCallback(() => mic.current?.level() ?? 0, []),
 	};
 }

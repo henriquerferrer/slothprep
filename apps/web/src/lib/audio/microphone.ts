@@ -51,6 +51,7 @@ export async function openMicrophone() {
 		void context.close().catch(() => {});
 	};
 	let held: Int16Array[] = [];
+	let heard = 0;
 	let recording = false;
 	let loud = 0;
 	let lost = false;
@@ -73,6 +74,7 @@ export async function openMicrophone() {
 		tap.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
 			if (!recording) return;
 			held.push(data);
+			heard += data.length;
 			let sum = 0;
 			for (const s of data) sum += (s / 32768) ** 2;
 			loud = Math.sqrt(sum / data.length);
@@ -93,6 +95,7 @@ export async function openMicrophone() {
 	return {
 		record() {
 			held = [];
+			heard = 0;
 			recording = true;
 		},
 		/** The rest can still be taken. */
@@ -125,6 +128,8 @@ export async function openMicrophone() {
 			held = [];
 			return all;
 		},
+		/** How long this recording is, in seconds. */
+		seconds: () => heard / HEARING_RATE,
 		/** From 0 to 1, for showing that it hears something. */
 		level: () => Math.min(1, loud * 6),
 		close,

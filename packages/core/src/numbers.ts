@@ -31,8 +31,19 @@ const small = new Map([
 
 const UNIT = String.raw`(?:\s?(%)|\s(?:(per\s?cent|percent)|(times))\b|(x)\b)`;
 const DIGITS = String.raw`[$€£]?\s?(\d{1,3}(?:[,\u00a0\u202f ]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)*)(?:(k|m|bn|b)\b|\s(thousand|million|billion)\b)?`;
-const ONE = `(?:${[...ONES, ...TENS].join("|")})`;
-const WORDS = String.raw`(?:half\s+a(?=\s+(?:per\s?cent|percent|million|billion)\b)|(?:an?(?=\s+(?:hundred|thousand|million|billion)\b)|${ONE}\b))(?:[\s-]+(?:and\s+(?=${ONE}\b))?(?:${ONE}|point|hundred|thousand|million|billion)\b)*`;
+const TEN = `(?:${TENS.join("|")})`;
+const LARGE = "(?:thousand|million|billion)";
+/** One to ninety-nine. "Twenty fifteen" is not one number. */
+const SMALL = String.raw`(?:${TEN}(?:[\s-]+(?:${ONES.slice(1, 10).join("|")}))?|${ONES.join("|")})\b`;
+/** "Two hundred and five", but not in "between two hundred and five hundred". */
+const UP_TO_HUNDREDS = String.raw`(?:(?:${SMALL}|an?)[\s-]+hundred\b(?:[\s-]+(?:and\s+)?${SMALL}(?!\s+hundred\b))?|${SMALL}(?:\s+point(?:\s+(?:${ONES.slice(0, 10).join("|")})\b)+)?)`;
+const SCALED = String.raw`(?:${UP_TO_HUNDREDS}|an?)[\s-]+${LARGE}\b`;
+/** "Twenty twenty-four" and "nineteen ninety-nine", not "twenty forty-minute calls". */
+const YEAR = String.raw`(?:nineteen|twenty)[\s-]+(?:${TEN}(?:[\s-]+(?:${ONES.slice(1, 10).join("|")}))?|${ONES.slice(10).join("|")})\b(?!-\p{L}|[\s-]+(?:hundred|${LARGE}|per\s?cent|percent|times|(?:second|minute|hour|day|week|month|year)s?|(?:and|or)\s+${SMALL})\b)`;
+const PART = String.raw`and\s+a\s+(?:half|quarter)\b`;
+/** "Three and a half million" and "a million and a half". */
+const PARTED = String.raw`${SMALL}\s+${PART}(?:\s+${LARGE}\b)?|(?:an?|${SMALL})\s+${LARGE}\s+${PART}`;
+const WORDS = String.raw`${YEAR}|${PARTED}|half\s+a(?=\s+(?:per\s?cent|percent|million|billion)\b)|${SCALED}(?:[\s-]+${SCALED})*(?:[\s-]+(?:and\s+)?${UP_TO_HUNDREDS}(?!\s+${LARGE}\b))?|${UP_TO_HUNDREDS}`;
 const AMOUNT = new RegExp(
 	String.raw`(?<![\p{L}\p{N}]|\d[.,])(?:${DIGITS}|(${WORDS}))${UNIT}?(?![\p{L}\p{N}]|[.,]\d)`,
 	"giu",
@@ -48,6 +59,25 @@ function fromDigits(text: string): number {
 function fromWords(text: string): number {
 	const words = text.toLowerCase().split(/[\s-]+/);
 	if (words[0] === "half") return 0.5 * (SCALE[words[2] ?? ""] ?? 1);
+	if (new RegExp(`^(?:${YEAR})$`, "iu").test(text)) {
+		const rest = words.slice(1).reduce((n, w) => n + (small.get(w) ?? 0), 0);
+		return (small.get(words[0] ?? "") ?? 0) * 100 + rest;
+	}
+	const over = /^(.+ (thousand|million|billion)) and a (half|quarter)$/.exec(
+		words.join(" "),
+	);
+	if (over) {
+		const [, whole = "", scale = "", part] = over;
+		return (
+			fromWords(whole) + (part === "half" ? 0.5 : 0.25) * (SCALE[scale] ?? 1)
+		);
+	}
+	const parted = /^(.+) and a (half|quarter)(?: (\w+))?$/.exec(words.join(" "));
+	if (parted) {
+		const [, whole = "", part, scale = ""] = parted;
+		const more = part === "half" ? 0.5 : 0.25;
+		return (fromWords(whole) + more) * (SCALE[scale] ?? 1);
+	}
 	let total = 0;
 	let part = 0;
 	let decimals = "";

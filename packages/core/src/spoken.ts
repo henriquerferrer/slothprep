@@ -77,3 +77,29 @@ export function sentenceStream(onSentence: (sentence: string) => void) {
 		end: () => say(held.length),
 	};
 }
+
+/** From `at` seconds on, this slide was shown. */
+export interface SlideMark {
+	slide: number;
+	at: number;
+}
+
+/** What was said to each slide. `end` is when the recording stopped. */
+export function bySlide(
+	words: readonly HeardWord[],
+	marks: readonly SlideMark[],
+	end: number,
+): { slide: number; text: string; seconds: number }[] {
+	return marks.map(({ slide, at }, i) => {
+		const until = marks[i + 1]?.at ?? Number.POSITIVE_INFINITY;
+		const own = words.filter(([, from, to]) => {
+			const middle = (from + to) / 2;
+			return (middle >= at || i === 0) && middle < until;
+		});
+		return {
+			slide,
+			text: textOfWords(own),
+			seconds: Math.max(0, Math.min(until, Math.max(end, at)) - at),
+		};
+	});
+}

@@ -19,6 +19,11 @@ const WAYS = [
 		text: "Tell it from memory, in one minute, or against a sceptic.",
 	},
 	{
+		to: "/present",
+		title: "Give a presentation",
+		text: "Talk to your slides while a panel listens and interrupts.",
+	},
+	{
 		to: "/drills",
 		title: "Drills",
 		text: "Build something in stages, against the clock, with hidden tests.",

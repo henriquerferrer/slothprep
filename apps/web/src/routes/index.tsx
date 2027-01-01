@@ -53,6 +53,10 @@ function DueLink({ item }: { item: DueItem }) {
 		<Link to="/rehearse" search={{ story: id }} className={className}>
 			{body}
 		</Link>
+	) : item.kind === "talk" ? (
+		<Link to="/present/$id" params={{ id }} className={className}>
+			{body}
+		</Link>
 	) : (
 		<Link to="/drills/problems" search={{ again: id }} className={className}>
 			{body}
