@@ -49,11 +49,13 @@ const same = (a: Amount, b: Amount) => a.value === b.value && a.unit === b.unit;
 /** Numbers of a story's result that only stand for a claim taken back. */
 function bannedNumbers(result: string, claim: string): Amount[] {
 	const own = numbersIn(claim);
-	return result.split(/(?<=[.!?])\s+|\n+/).flatMap((sentence) => {
-		const here = numbersIn(sentence);
+	const clauses = /(?<=[.!?])\s+|\n+|[,;:]\s+|\s+(?:and|but|while|so|which)\s+/;
+	return result.split(clauses).flatMap((clause) => {
+		// Words like "one" are in all advice.
+		const here = numbersIn(clause).filter((n) => /\d/.test(n.raw));
 		// "Cut hosting costs" was taken back, so by how much was too.
-		if (own.length === 0) return makesClaim(sentence, claim) ? here : [];
-		return related(sentence, claim)
+		if (own.length === 0) return makesClaim(clause, claim) ? here : [];
+		return related(clause, claim)
 			? here.filter((n) => own.some((o) => same(n, o)))
 			: [];
 	});

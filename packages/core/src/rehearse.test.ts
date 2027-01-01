@@ -162,6 +162,28 @@ describe("story rehearsal", () => {
 		},
 	);
 
+	it("bans no number that only stands near such a claim", () => {
+		const t = tellingOf(
+			{
+				...story,
+				result:
+					"I designed the queue and loss went from 0.5% to zero across 14 million messages.",
+			},
+			{ mode: "recall", question: "", text: "It went well.", seconds: 60 },
+			{ ...verdict, missing: ["Loss fell from 0.5%"], next: "Say one number." },
+			["I designed the queue"],
+		);
+		expect(t.numbers).toEqual(["0.5%", "14 million"]);
+		expect(t.missing).toEqual(["Loss fell from 0.5%"]);
+		const u = tellingOf(
+			{ ...story, result: "Cut costs for one customer." },
+			{ mode: "recall", question: "", text: "It went well.", seconds: 60 },
+			{ ...verdict, next: "Give one concrete example." },
+			["Cut costs"],
+		);
+		expect(u.next).toBe("Give one concrete example.");
+	});
+
 	it("still asks for the same number where it is about something else", () => {
 		const t = tellingOf(
 			{ ...story, result: "Loss fell by 40%." },

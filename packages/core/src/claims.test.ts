@@ -49,8 +49,25 @@ describe("claims not to make", () => {
 		"Reduced latency from 200 – 300 ms to 20 ms",
 		"Reduced latency from 200-300 ms to 20 ms",
 		"Built the on-call rota, the runbooks and the alerts",
+		"Lumen Parcel: designed the original queue",
+		"Lumen Parcel — designed the original queue",
+		"In March 2021, I led the migration to Kubernetes",
+		"In Q3 2021, cut hosting costs",
+		"Took the error rate from 5% → 0.1%",
+		"Cut p99 from 500 ms → 200 ms",
+		"Was promoted to staff (May 2019)",
+		"Led the platform team since I joined",
+		"Led the team since summer 2019",
 	])("does not take part of a claim for a reason: %s", (claim) => {
 		expect(parseRetracted(`- ${claim}`)).toEqual([claim]);
+	});
+
+	it("leaves out the words that forbid it", () => {
+		expect(
+			parseRetracted(
+				"- Never say: I led the team of four\n- Do not claim that I won the award\n",
+			),
+		).toEqual(["I led the team of four", "I won the award"]);
 	});
 
 	it("ends a claim after a unit, and finds because after a comma", () => {

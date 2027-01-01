@@ -11,30 +11,61 @@ const BREAK =
 	/[,;:]?\s+(?:because|since|reason:|why:)\s|\s*(?:[–—]|→|->|=>)\s*|\s+-+\s+|[:;]\s+|,\s+|\s*[([]|[.!?][)"”*_]*\s+/giu;
 const ABBREVIATION =
 	/(?:^|\s)(?:M[rs]|Mrs|Dr|Prof|St|No|Inc|Ltd|vs|etc|approx|(?:\p{L}\.)*\p{L})\.$/u;
-const TIME =
-	/^(?:(?:early|late|the|q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\s+)*\d/iu;
+const MONTH =
+	"(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*|spring|summer|autumn|fall|winter|early|late|q[1-4]";
+const DATE = new RegExp(
+	String.raw`\b(?:(?:${MONTH})\.?\s+)*(?:19|20)\d\d\b`,
+	"gi",
+);
+const VERB =
+	/\b(?:\p{L}{2,}ed|led|built|wrote|ran|won|grew|cut|made|was|were|took|set|drove|did|had|got|gave|brought|taught|sold|found|held|kept|put|spoke|beat|am|is|own|lead)\b/iu;
+/** Words that say or measure something, unlike a company or a date. */
+const saysSomething = (part: string) => {
+	const text = part.replace(DATE, "");
+	return VERB.test(text) || /\d/.test(text);
+};
+const amount = (part: string) => /\d/.test(part.replace(DATE, ""));
 
-/** An entry up to where it goes on to say why. */
+/**
+ * An entry up to where it goes on to say why. Cut too early, a claim would
+ * forbid things that are true, so in doubt the entry stays whole.
+ */
 function withoutReason(entry: string): string {
 	for (const m of entry.matchAll(BREAK)) {
 		const claim = entry.slice(0, m.index).trim();
 		const mark = m[0].trim();
 		const rest = entry.slice(m.index + m[0].length);
-		// One word on its own would forbid far more than was meant.
-		if (content(claim).length < 2) continue;
-		// "200 – 300 ms"
-		if (/^[–—-]/.test(mark) && /\d$/.test(claim) && /^\d/.test(rest)) continue;
-		// A list, unless what comes before it is already a full result.
-		if (mark === "," && !/\d/.test(claim)) continue;
-		// "(2019)" and "(Lumen Parcel) in Porto" belong to the claim.
-		if (/^[([]/.test(mark) && !/^[^)\]]*\p{L}[^)\]]*[)\]][.!]?$/u.test(rest))
+		if (content(claim).length < 2 || !saysSomething(claim)) continue;
+		// "200 – 300 ms" and "from 5% → 0.1%"
+		if (
+			/^(?:[–—=-]|→)/.test(mark) &&
+			/\d\D{0,4}$/.test(claim) &&
+			/^\d/.test(rest)
+		)
 			continue;
+		// A list, or "since I joined", unless a full result stands before it.
+		if (
+			(mark === "," || /since$/i.test(mark)) &&
+			!amount(claim) &&
+			mark !== ", since" &&
+			mark !== ",since"
+		)
+			continue;
+		// "(May 2019)" and "(Lumen Parcel) in Porto" belong to the claim.
+		if (/^[([]/.test(mark)) {
+			const inside = /^([^)\]]*)[)\]][.!]?$/.exec(rest)?.[1];
+			if (!inside || !/\p{L}/u.test(inside.replace(DATE, ""))) continue;
+		}
 		if (/^[.!?]/.test(mark) && ABBREVIATION.test(`${claim}.`)) continue;
-		if (/since$/i.test(mark) && TIME.test(rest)) continue;
+		// "since 2019", "since March 2021"
+		if (/since$/i.test(mark) && rest.search(DATE) === 0) continue;
 		return claim;
 	}
 	return entry;
 }
+
+const FORBIDS =
+	/^(?:never|do not|don['’]t|stop) (?:say|saying|claim|claiming)(?: that)?\s*:?\s+/i;
 
 /** The claims in career-ops' retracted-claims.md, without the reasons. */
 export function parseRetracted(text: string): string[] {
@@ -45,7 +76,10 @@ export function parseRetracted(text: string): string[] {
 		const quoted = /^["“](.+?)["”]/.exec(bold ?? entry)?.[1];
 		// Running text only counts as a claim when it is an entry of a list.
 		const isItem = entry !== line.trim();
-		const claim = quoted ?? bold ?? (isItem ? withoutReason(entry) : "");
+		const claim =
+			quoted ??
+			bold ??
+			(isItem ? withoutReason(entry.replace(FORBIDS, "")) : "");
 		return claim ? [claim.trim()] : [];
 	});
 }

@@ -155,6 +155,10 @@ it.each([
 			`# Robin Example\n\nStaff engineer.\n\n## ${h}\n${LANE}\n\n## Work\n- Led the thing`,
 	),
 	`# Robin Example\n\nContact\n-------\n${LANE}\n\nWork\n----\n- Led the thing`,
+	`ROBIN EXAMPLE\nSENIOR ENGINEER\n${LANE}\n\nEXPERIENCE\n- Led the thing`,
+	`**Robin Example**\n**Senior Engineer**\n${LANE}\n\n**Experience**\n- Led the thing`,
+	`# Robin Example\n\n## Contact\n### Work\n${LANE}\n### Home\n4 Mill Lane\n\n## Jobs\n- Led the thing`,
+	`# Robin Example\n\n## Contact\n**Work address**\n${LANE}\n\n## Jobs\n- Led the thing`,
 	`# Robin Example\n\n## About\n**Address:** ${LANE}\nAddress: ${LANE}\n\n## Work\n- Led the thing`,
 ])("leaves the address out and the work in: %j", (cv) => {
 	const text = brief(cv);
@@ -175,6 +179,9 @@ it.each([
 	"## Contact lenses for robots",
 	"## Personal projects",
 	"## Links between teams",
+	"### Links and integrations",
+	"## Email and messaging platform",
+	"## Personal & professional summary",
 ])("keeps a section that only sounds like contact details: %s", (h) => {
 	expect(brief(`# R\n\n## Work\n- a\n\n${h}\n- Kept line`)).toContain(
 		"Kept line",
@@ -205,6 +212,13 @@ it.each([
 	"See arXiv:2103.12345",
 	"Budget 120 000-150 000",
 	"p50 120 180 240 ms",
+	"Head of Mobile (2018 – 2021)",
+	"Engineer, Mobile, 2015-2018",
+	"Mobile 10 000 000 downloads",
+	"At 10/20/30/40 ms",
+	"At 500/1000/2000/4000 rps",
+	"SLO 99.95/99.99/99.999",
+	"Handled 123456789 rows",
 	"Moved 10.0.100.200 and 192.168.100.200",
 ])("leaves ordinary numbers in: %s", (line) => {
 	expect(brief(`# R\n\n## Work\n- ${line}\n`)).toContain(line);

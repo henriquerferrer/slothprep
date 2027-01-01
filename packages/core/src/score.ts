@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { askJson } from "./claude";
 import { localDate } from "./dates";
@@ -342,6 +341,13 @@ const isWhole = ({ questions, turns }: Session) =>
 	questions === undefined ? turns.length >= 5 : questions >= 3;
 const BY_LEVEL = ["again", "hard", "good", "easy"] as const;
 
+/** What an interview counts as, or null when it is not a whole one. */
+function mockRating(session: Session, score: Score): RatingName | null {
+	if (session.source !== "mock" || !isWhole(session)) return null;
+	if (score.confidence === "low") return "hard";
+	return score.call === "hire" ? "good" : "again";
+}
+
 const results = (p: Progress) =>
 	Object.values(p.items).flatMap((i) => i.history);
 
@@ -361,6 +367,24 @@ export function countScores(
 			a.session.date.localeCompare(b.session.date) ||
 			a.score.at.localeCompare(b.score.at),
 	);
+	const counted = new Map(
+		results(progress).flatMap((r) => (r.scoredAt ? [[r.ref, r] as const] : [])),
+	);
+	const mocks = new Map(
+		Object.values(progress.items)
+			.filter((i) => i.kind === "mock")
+			.flatMap((i) => i.history.map((r) => [r.ref, r.rating] as const)),
+	);
+	const ids = new Set(inOrder.map(({ id }) => id));
+	const upToDate =
+		inOrder.every(
+			({ id, session, score }) =>
+				counted.get(id)?.scoredAt === score.at &&
+				// An older version had other rules for these.
+				(mocks.get(id) ?? null) === mockRating(session, score),
+		) &&
+		[...counted.keys()].every((ref) => unreadable.has(ref) || ids.has(ref));
+	if (upToDate) return progress;
 	// Each one depends on those before it, so all are counted again in order.
 	let p = results(progress)
 		.filter((r) => r.scoredAt && !unreadable.has(r.ref))
@@ -383,8 +407,8 @@ export function countScores(
 			seconds,
 			scoredAt: score.at,
 		});
-		// One question practised again is not an interview.
-		if (session.source === "mock" && isWhole(session)) {
+		const rating = mockRating(session, score);
+		if (rating) {
 			p = record(
 				p,
 				{
@@ -392,13 +416,7 @@ export function countScores(
 					kind: "mock",
 					title: session.company,
 				},
-				result(
-					score.confidence === "low"
-						? "hard"
-						: score.call === "hire"
-							? "good"
-							: "again",
-				),
+				result(rating),
 			);
 		}
 		for (const d of score.dimensions) {
@@ -411,6 +429,5 @@ export function countScores(
 			);
 		}
 	}
-	// The same object, so nothing is written when nothing changed.
-	return isDeepStrictEqual(p, progress) ? progress : p;
+	return p;
 }
