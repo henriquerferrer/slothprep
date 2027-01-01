@@ -1,53 +1,141 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { careerOpsStatusQuery } from "#/server/career-ops";
+import { longDate } from "@slothprep/core/dates";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { buttonClass, Empty, PageHeader, Section, Tag } from "#/components/ui";
+import { todayQuery } from "#/server/workspace";
 
 export const Route = createFileRoute("/")({
 	loader: ({ context }) =>
-		context.queryClient.ensureQueryData(careerOpsStatusQuery),
-	component: Home,
+		context.connected
+			? context.queryClient.ensureQueryData(todayQuery)
+			: undefined,
+	component: Today,
 });
 
-function Home() {
-	const { data: status } = useQuery(careerOpsStatusQuery);
+export function whenLabel(days: number) {
+	if (days === 0) return "Today";
+	if (days === 1) return "Tomorrow";
+	return `In ${days} days`;
+}
+
+function Today() {
+	const { data } = useSuspenseQuery(todayQuery);
+	const [next, ...later] = data.upcoming;
 
 	return (
-		<section className="pt-10 pb-6">
-			<h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-				Practise for the interview you actually have.
-			</h1>
-			<p className="mt-3 text-muted-foreground">
-				Stories, company prep, timed drills and mock interviews, built on your
-				career-ops files.
-			</p>
-			<div
-				data-testid="career-ops-status"
-				className="mt-6 rounded-xl border bg-card p-4 text-sm"
+		<>
+			<PageHeader
+				title={
+					next
+						? `${next.company}, ${next.round.toLowerCase()}`
+						: "No interview is booked"
+				}
+				lead={
+					next ? (
+						<>
+							{whenLabel(next.inDays)}, on {longDate(next.at)}.{" "}
+							{next.notes && `${next.notes}.`}
+						</>
+					) : (
+						"Practise the basics until one is. Interviews appear here from data/active-interviews.md."
+					)
+				}
+				actions={
+					next && (
+						<Link
+							to="/companies/$slug"
+							params={{ slug: next.slug }}
+							className={buttonClass()}
+						>
+							Open {next.company} prep
+						</Link>
+					)
+				}
+			/>
+
+			{later.length > 0 && (
+				<Section title="After that">
+					<ul className="divide-y border-y">
+						{later.map((i) => (
+							<li key={`${i.slug}-${i.at}`}>
+								<Link
+									to="/companies/$slug"
+									params={{ slug: i.slug }}
+									className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 hover:bg-lichen/50"
+								>
+									<span>
+										<strong>{i.company}</strong>, {i.round.toLowerCase()}
+									</span>
+									<span className="flex items-center gap-3 text-muted-foreground">
+										{!i.hasPrep && <Tag tone="gap">No prep file</Tag>}
+										{longDate(i.at)}
+									</span>
+								</Link>
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
+
+			<Section
+				title="Stories you are missing"
+				aside={`${data.storyCount} in your bank`}
 			>
-				{status?.state === "ok" && (
-					<p>
-						Connected to career-ops at <code>{status.root}</code>
-					</p>
+				{data.gaps.length > 0 ? (
+					<Empty
+						action={
+							<Link to="/stories" className={buttonClass({ variant: "quiet" })}>
+								Open stories
+							</Link>
+						}
+					>
+						<p>
+							No story covers{" "}
+							{new Intl.ListFormat("en", { type: "disjunction" }).format(
+								data.gaps.map((g) => g.label.toLowerCase()),
+							)}
+							.
+						</p>
+					</Empty>
+				) : (
+					<p>Every competency has at least one story.</p>
 				)}
-				{status?.state === "unset" && (
-					<p>
-						career-ops is not connected. Set <code>CAREER_OPS_DIR</code> in{" "}
-						<code>.env</code> to your career-ops folder.
-					</p>
-				)}
-				{status?.state === "missing" && (
-					<p>
-						No folder at <code>{status.root}</code>. Check{" "}
-						<code>CAREER_OPS_DIR</code>.
-					</p>
-				)}
-				{status?.state === "invalid" && (
-					<p>
-						<code>{status.root}</code> is not a career-ops folder (missing{" "}
-						{status.missing.join(", ")}).
-					</p>
-				)}
-			</div>
-		</section>
+			</Section>
+
+			{data.recent.length > 0 && (
+				<Section title="Last sessions">
+					<ul className="divide-y border-y">
+						{data.recent.map((s) => (
+							<li key={s.id}>
+								<Link
+									to="/history/$id"
+									params={{ id: s.id }}
+									className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 py-3 hover:bg-lichen/50"
+								>
+									<span>
+										{s.company === "practice" ? "Practice" : s.company},{" "}
+										{s.round.replace("-", " ")}
+									</span>
+									<span className="text-muted-foreground">
+										{longDate(s.date)}
+									</span>
+								</Link>
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
+			{data.unreadable.length > 0 && (
+				<Section title="Files slothprep could not read">
+					<ul className="grid gap-2">
+						{data.unreadable.map((p) => (
+							<li key={p.path}>
+								<code>{p.path}</code>: {p.reason}
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
+		</>
 	);
 }

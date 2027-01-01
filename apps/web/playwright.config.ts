@@ -1,12 +1,17 @@
-import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
+import {
+	careerOpsDir,
+	dataDir,
+	FIXTURE,
+	PROJECTS,
+	type ProjectName,
+} from "./e2e/env";
 
-// e2e always runs against the fictional fixture, never a real career-ops.
-const FIXTURE = fileURLToPath(
-	new URL("../../fixtures/career-ops", import.meta.url),
-);
-
-const PORT = 4173;
+const use: Record<ProjectName, object> = {
+	mobile: devices["Pixel 7"],
+	desktop: devices["Desktop Chrome"],
+};
+const names = Object.keys(PROJECTS) as ProjectName[];
 
 export default defineConfig({
 	testDir: "./e2e",
@@ -14,17 +19,25 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-	use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
-	// Mobile first: the phone project is the primary target.
-	projects: [
-		{ name: "mobile", use: { ...devices["Pixel 7"] } },
-		{ name: "desktop", use: { ...devices["Desktop Chrome"] } },
-	],
-	webServer: {
-		command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
-		port: PORT,
-		reuseExistingServer: !process.env.CI,
-		timeout: 180_000,
-		env: { CAREER_OPS_DIR: FIXTURE },
-	},
+	use: { trace: "retain-on-failure" },
+	projects: names.map((name) => ({
+		name,
+		use: { ...use[name], baseURL: `http://127.0.0.1:${PROJECTS[name].port}` },
+	})),
+	webServer: names.map((name) => ({
+		command: [
+			`rm -rf "${dataDir(name)}"`,
+			`mkdir -p "${dataDir(name)}"`,
+			`cp -R "${FIXTURE}" "${careerOpsDir(name)}"`,
+			"node .output/server/index.mjs",
+		].join(" && "),
+		port: PROJECTS[name].port,
+		reuseExistingServer: false,
+		timeout: 60_000,
+		env: {
+			HOST: "127.0.0.1",
+			PORT: String(PROJECTS[name].port),
+			CAREER_OPS_DIR: careerOpsDir(name),
+		},
+	})),
 });

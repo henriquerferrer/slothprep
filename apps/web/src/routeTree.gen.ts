@@ -10,33 +10,128 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CompaniesIndexRouteImport } from './routes/companies/index'
+import { Route as CompaniesSlugRouteImport } from './routes/companies/$slug'
+import { Route as HistoryIndexRouteImport } from './routes/history/index'
+import { Route as HistoryIdRouteImport } from './routes/history/$id'
+import { Route as NotesIdRouteImport } from './routes/notes/$id'
+import { Route as StoriesIndexRouteImport } from './routes/stories/index'
+import { Route as StoriesIdRouteImport } from './routes/stories/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompaniesIndexRoute = CompaniesIndexRouteImport.update({
+  id: '/companies/',
+  path: '/companies/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompaniesSlugRoute = CompaniesSlugRouteImport.update({
+  id: '/companies/$slug',
+  path: '/companies/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoryIndexRoute = HistoryIndexRouteImport.update({
+  id: '/history/',
+  path: '/history/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoryIdRoute = HistoryIdRouteImport.update({
+  id: '/history/$id',
+  path: '/history/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotesIdRoute = NotesIdRouteImport.update({
+  id: '/notes/$id',
+  path: '/notes/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoriesIndexRoute = StoriesIndexRouteImport.update({
+  id: '/stories/',
+  path: '/stories/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoriesIdRoute = StoriesIdRouteImport.update({
+  id: '/stories/$id',
+  path: '/stories/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/companies/$slug': typeof CompaniesSlugRoute
+  '/history/$id': typeof HistoryIdRoute
+  '/notes/$id': typeof NotesIdRoute
+  '/stories/$id': typeof StoriesIdRoute
+  '/companies/': typeof CompaniesIndexRoute
+  '/history/': typeof HistoryIndexRoute
+  '/stories/': typeof StoriesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/companies/$slug': typeof CompaniesSlugRoute
+  '/history/$id': typeof HistoryIdRoute
+  '/notes/$id': typeof NotesIdRoute
+  '/stories/$id': typeof StoriesIdRoute
+  '/companies': typeof CompaniesIndexRoute
+  '/history': typeof HistoryIndexRoute
+  '/stories': typeof StoriesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/companies/$slug': typeof CompaniesSlugRoute
+  '/history/$id': typeof HistoryIdRoute
+  '/notes/$id': typeof NotesIdRoute
+  '/stories/$id': typeof StoriesIdRoute
+  '/companies/': typeof CompaniesIndexRoute
+  '/history/': typeof HistoryIndexRoute
+  '/stories/': typeof StoriesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/companies/$slug'
+    | '/history/$id'
+    | '/notes/$id'
+    | '/stories/$id'
+    | '/companies/'
+    | '/history/'
+    | '/stories/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/companies/$slug'
+    | '/history/$id'
+    | '/notes/$id'
+    | '/stories/$id'
+    | '/companies'
+    | '/history'
+    | '/stories'
+  id:
+    | '__root__'
+    | '/'
+    | '/companies/$slug'
+    | '/history/$id'
+    | '/notes/$id'
+    | '/stories/$id'
+    | '/companies/'
+    | '/history/'
+    | '/stories/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CompaniesSlugRoute: typeof CompaniesSlugRoute
+  HistoryIdRoute: typeof HistoryIdRoute
+  NotesIdRoute: typeof NotesIdRoute
+  StoriesIdRoute: typeof StoriesIdRoute
+  CompaniesIndexRoute: typeof CompaniesIndexRoute
+  HistoryIndexRoute: typeof HistoryIndexRoute
+  StoriesIndexRoute: typeof StoriesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,21 +143,78 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/companies/': {
+      id: '/companies/'
+      path: '/companies'
+      fullPath: '/companies/'
+      preLoaderRoute: typeof CompaniesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/companies/$slug': {
+      id: '/companies/$slug'
+      path: '/companies/$slug'
+      fullPath: '/companies/$slug'
+      preLoaderRoute: typeof CompaniesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history/': {
+      id: '/history/'
+      path: '/history'
+      fullPath: '/history/'
+      preLoaderRoute: typeof HistoryIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history/$id': {
+      id: '/history/$id'
+      path: '/history/$id'
+      fullPath: '/history/$id'
+      preLoaderRoute: typeof HistoryIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notes/$id': {
+      id: '/notes/$id'
+      path: '/notes/$id'
+      fullPath: '/notes/$id'
+      preLoaderRoute: typeof NotesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stories/': {
+      id: '/stories/'
+      path: '/stories'
+      fullPath: '/stories/'
+      preLoaderRoute: typeof StoriesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stories/$id': {
+      id: '/stories/$id'
+      path: '/stories/$id'
+      fullPath: '/stories/$id'
+      preLoaderRoute: typeof StoriesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CompaniesSlugRoute: CompaniesSlugRoute,
+  HistoryIdRoute: HistoryIdRoute,
+  NotesIdRoute: NotesIdRoute,
+  StoriesIdRoute: StoriesIdRoute,
+  CompaniesIndexRoute: CompaniesIndexRoute,
+  HistoryIndexRoute: HistoryIndexRoute,
+  StoriesIndexRoute: StoriesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

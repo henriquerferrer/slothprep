@@ -56,7 +56,7 @@ audit.lenses:     default
 audit.baseline:   []
 review.dimensions: security, ui, migration
 review.focus:     No real personal data in the repo (fixtures/career-ops is fictional); no writes to career-ops outside interview-prep/ (tracker/reports/pipeline only via career-ops scripts); no submit/apply action and never status Applied; no file contents from CAREER_OPS_DIR in logs or errors; server-only code dynamically imported inside createServerFn; every file format has a Zod schema in packages/core; grader quotes must be verified against the transcript; counts/timers computed in code, not by the model.
-# ui.contract:    docs/ui/surface-contract.md  # uncomment for UI-heavy projects — see ui-design skill §2
+ui.contract:      docs/ui/surface-contract.md
 notify:           push
 turns.default:    160
 ```
