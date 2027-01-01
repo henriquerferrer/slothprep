@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RunKey } from "#/components/run-key";
 import { TimeRuler } from "#/components/time-ruler";
-import { Button, ErrorNote, inputClass, Tag } from "#/components/ui";
+import { Button, ErrorNote, inputClass, Opens, Tag } from "#/components/ui";
 import { useArmed } from "#/lib/armed";
 import { problemText } from "#/lib/page";
 import {
@@ -233,10 +233,8 @@ export function MockRoom({
 				startedAt={open ? draft.startedAt : null}
 			/>
 			{past.length > 0 && (
-				<details className="border-t lg:col-span-2">
-					<summary className="flex min-h-11 cursor-pointer items-center font-semibold">
-						What was said so far
-					</summary>
+				<details className="group border-t lg:col-span-2">
+					<Opens>What was said so far</Opens>
 					<ol className="grid gap-6 pb-6">
 						{past.map((t, i) => (
 							// biome-ignore lint/suspicious/noArrayIndexKey: turns only grow

@@ -69,8 +69,15 @@ test("a mock asks one question at a time, counts live and saves a session", asyn
 		readFileSync(join(sessions(info.project.name), file ?? ""), "utf8"),
 	);
 	expect(saved.source).toBe("mock");
+	expect(saved.questions).toBe(2);
 	expect(saved.turns).toHaveLength(3);
 	expect(saved.turns[2]?.competencies).toEqual(["conflict"]);
+
+	// Practising the weakest point stays with the company.
+	await page.getByRole("link", { name: "Practise it now" }).click();
+	await expect(page.getByLabel("Company")).toHaveValue(
+		"halcyon-health-staff-engineer",
+	);
 });
 
 test("names that must not be said can be edited", async ({ page }) => {
@@ -126,6 +133,32 @@ test("an answer is never filed under a question its tab did not show", async ({
 	await expect(other.getByRole("heading", { level: 1 })).toHaveText(
 		"What would you do differently now?",
 	);
+});
+
+test("a tab whose interview was ended elsewhere says what to do", async ({
+	page,
+	context,
+}) => {
+	await begin(page);
+	await page.getByLabel("Your answer").fill("I answered this one here.");
+	await page.getByRole("button", { name: "Send answer" }).click();
+	await expect(page.getByLabel("Your answer")).toHaveValue("");
+	await expect(page.getByLabel("Your answer")).toBeEnabled();
+	const other = await context.newPage();
+	await other.goto(page.url());
+	await other.getByLabel("Your answer").fill("I answer in the second tab.");
+	await page.getByRole("button", { name: "End the interview" }).click();
+	await page.getByRole("button", { name: "End it now" }).click();
+	await expect(page).toHaveURL(/\/history\//);
+	await other.getByRole("button", { name: "Send answer" }).click();
+	await expect(other.getByRole("alert")).toContainText(
+		/was ended.*Copy it.*reload/,
+	);
+	await expect(other.getByLabel("Your answer")).toHaveValue(
+		"I answer in the second tab.",
+	);
+	await other.reload();
+	await expect(other).toHaveURL(/\/history\//);
 });
 
 test("an answer sends after a night, and again when the reply is lost", async ({

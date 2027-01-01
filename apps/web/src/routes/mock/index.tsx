@@ -170,7 +170,7 @@ function SetupPage() {
 				</div>
 				<Field
 					label="Questions it must ask"
-					hint="Optional, one per line. They come first."
+					hint="Optional, one per line. They come first, and all of them are asked, even if there are more than the number above."
 				>
 					<textarea
 						name="focus"

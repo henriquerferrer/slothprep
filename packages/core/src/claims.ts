@@ -5,6 +5,15 @@ import { contentLines } from "./text";
 // Things the user decided never to say again. Advice that Claude writes is
 // checked against them in code.
 
+const REASON =
+	/\s+[–—-]+\s+|\s*\((?=[^)]*\)\s*$)|(?<=[.!?])\s+(?=\p{Lu})|[,;:]?\s+(?:because|since|reason:|why:)\s/iu;
+/** An entry up to where it goes on to say why. */
+function withoutReason(entry: string): string {
+	const claim = entry.slice(0, REASON.exec(entry)?.index).trim();
+	// One word on its own would forbid far more than was meant.
+	return content(claim).length > 1 ? claim : entry;
+}
+
 /** The claims in career-ops' retracted-claims.md, without the reasons. */
 export function parseRetracted(text: string): string[] {
 	return contentLines(text).flatMap((line) => {
@@ -14,7 +23,7 @@ export function parseRetracted(text: string): string[] {
 		const quoted = /^["“](.+?)["”]/.exec(bold ?? entry)?.[1];
 		// Running text only counts as a claim when it is an entry of a list.
 		const isItem = entry !== line.trim();
-		const claim = quoted ?? bold ?? (isItem ? entry : "");
+		const claim = quoted ?? bold ?? (isItem ? withoutReason(entry) : "");
 		return claim ? [claim.trim()] : [];
 	});
 }

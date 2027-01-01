@@ -135,6 +135,13 @@ describe("a company plan", () => {
 		expect(p.rejectedLines).toBe(2);
 	});
 
+	it("knows the claims of every story, and the retracted ones", () => {
+		const own = sources.stories.flatMap((s) => s.doNotClaim);
+		expect(own.length).toBeGreaterThan(0);
+		for (const claim of own) expect(sources.claims).toContain(claim);
+		expect(sources.claims.length).toBeGreaterThan(own.length);
+	});
+
 	it("checks topic titles, and a claim taken back after the plan was made", () => {
 		const topic = (t: string) => ({
 			topic: t,

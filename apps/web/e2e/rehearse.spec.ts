@@ -102,6 +102,8 @@ for (const mode of ["From memory", "In one minute", "For another question"]) {
 		await page.getByLabel("Tell it").fill(FULL);
 		await page.getByRole("button", { name: "Check it" }).click();
 		await expect(result).toContainText("Nothing that matters");
+		await expect(result).not.toContainText(/designed the original queue/i);
+		await expect(result).toContainText("a claim you took back");
 		await expect(result).toContainText(/Comes back on/);
 		await expect
 			.poll(() => historyOf(info.project.name, STORY).length)

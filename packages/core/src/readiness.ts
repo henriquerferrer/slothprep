@@ -81,7 +81,7 @@ export function readiness(p: Progress): Criterion[] {
 		),
 		judge(
 			"mocks",
-			"A hire in each of your last two mock interviews",
+			"A hire, with medium or high confidence, in each of your last two mock interviews of three questions or more",
 			2,
 			results("mock").slice(-2),
 			wentWell,

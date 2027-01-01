@@ -236,9 +236,10 @@ export function openMocks(
 		briefing: string,
 		delivery: Mock["delivery"] = "typed",
 	): Mock {
+		const questions = Math.max(setup.questions, setup.focus.length);
 		return put({
 			id: randomUUID(),
-			setup: MockSetupSchema.parse(setup),
+			setup: MockSetupSchema.parse({ ...setup, questions }),
 			briefing,
 			delivery,
 			startedAt: clock().toISOString(),
@@ -257,6 +258,11 @@ export function openMocks(
 		turn?: number,
 	): Mock {
 		const mock = need(id);
+		if (mock.finishedAt && mock.turns[turn ?? -1]?.answer !== text.trim()) {
+			throw new Error(
+				"This interview was ended, from here or from another tab, so this answer was not saved. Copy it if you want to keep it, then reload the page to see how it went.",
+			);
+		}
 		if (turn !== undefined) {
 			const meant = mock.turns[turn]?.answer;
 			// Sent again because the reply to the first time got lost.
@@ -268,7 +274,7 @@ export function openMocks(
 			}
 		}
 		const last = mock.turns.at(-1);
-		if (mock.finishedAt || !last || last.answer !== null) {
+		if (!last || last.answer !== null) {
 			throw new Error("There is no open question to answer.");
 		}
 		if (!text.trim()) throw new Error("The answer is empty.");
@@ -385,6 +391,7 @@ export function toSession(mock: Mock): Session {
 		interviewer_role: mock.setup.interviewer || undefined,
 		source: "mock",
 		delivery: mock.delivery,
+		questions: turns.filter((t) => t.kind === "question").length,
 		answer_seconds: turns.map((t) => t.seconds ?? 0),
 		notes: "",
 		turns: turns.map((t) => ({

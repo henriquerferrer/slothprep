@@ -103,6 +103,36 @@ it("leaves names out however they are written, also of the company", () => {
 	expect(text).toContain("Senior Platform Engineer");
 });
 
+it("leaves out a contact section and phone numbers of any country", () => {
+	const text = brief(
+		[
+			"# Robin Example",
+			"",
+			"Staff engineer.",
+			"",
+			"## Contact",
+			"",
+			"- 12 Mill Lane, Porto",
+			"- 912 345 678",
+			"### Also",
+			"- Flat 3",
+			"",
+			"## Work",
+			"- Call 020 7946 0958, 06 12 34 56 78, 912 345 678 or 91-234-56-78-90",
+			"- Served 100 000 000 requests, from 2018 - 2021",
+			"",
+			"**Personal details**",
+			"Born in Porto",
+			"",
+			"## Talks",
+			"- Contact lenses for robots, 2020",
+		].join("\n"),
+	);
+	expect(text).not.toMatch(/Mill Lane|Flat 3|Born in|7946|345|34 56/);
+	expect(text).toContain("Served 100 000 000 requests, from 2018 - 2021");
+	expect(text).toContain("Contact lenses for robots, 2020");
+});
+
 it("takes contact details out and leaves dates and sizes in", () => {
 	const text = brief(
 		[

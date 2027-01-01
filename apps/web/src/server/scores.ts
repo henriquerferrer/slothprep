@@ -71,6 +71,7 @@ export const importTranscript = createServerFn({ method: "POST" })
 			round: data.round,
 			date: data.date,
 			source: data.kind,
+			questions: turns.length,
 			notes: "",
 			turns,
 		});

@@ -89,6 +89,74 @@ describe("story rehearsal", () => {
 		expect(honest.claims).toEqual([]);
 	});
 
+	it("never advises a claim the user took back", () => {
+		const t = tellingOf(
+			story,
+			{ mode: "recall", question: "", text: "I added a ledger.", seconds: 60 },
+			{
+				...verdict,
+				kept: ["The ledger", "You designed the original queue"],
+				missing: [
+					"The loss went to zero across 14 million messages",
+					"Half a percent was lost",
+				],
+				changed: [
+					{
+						said: "I added a ledger",
+						story: "You designed the original queue",
+					},
+				],
+				next: "Say that the loss went to zero across 14 million messages.",
+			},
+			["Loss went to zero across 14 million messages"],
+		);
+		expect(t.next).toBe("");
+		expect(t.missing).toEqual(["Half a percent was lost"]);
+		expect(t.kept).toEqual(["The ledger"]);
+		expect(t.changed).toEqual([]);
+		// Its number is not asked for, the other one still is.
+		expect(t.numbers).toEqual(["0.5%"]);
+		expect(t.withheld).toBe(4);
+	});
+
+	it("does not rate someone down for leaving such a claim out", () => {
+		const t = tellingOf(
+			story,
+			{
+				mode: "recall",
+				question: "",
+				text: "We lost 0.5% and I added a ledger.",
+				seconds: 60,
+			},
+			{ ...verdict, missing: ["Zero loss across 14 million messages"] },
+			["Loss went to zero across 14 million messages"],
+		);
+		expect(rateTelling(t)).toBe("easy");
+	});
+
+	it("warns about a claim from the list of retracted ones", () => {
+		const t = tellingOf(
+			story,
+			{
+				mode: "recall",
+				question: "",
+				text: `${good} I led a team of twelve.`,
+				seconds: 60,
+			},
+			verdict,
+			["Led a team of twelve"],
+		);
+		expect(t.claims).toEqual(["Led a team of twelve"]);
+		expect(rateTelling(t)).toBe("hard");
+	});
+
+	it("rates a story that was told differently as hard", () => {
+		const t = telling(good, {
+			changed: [{ said: "I added a ledger", story: "No ledger" }] as never[],
+		});
+		expect(rateTelling(t)).toBe("hard");
+	});
+
 	it("drops a change that quotes something not said", () => {
 		const t = telling(good, {
 			changed: [

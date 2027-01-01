@@ -33,6 +33,8 @@ const FrontMatterSchema = z.looseObject({
 	date: z.iso.date(),
 	interviewer_role: z.preprocess(blank, z.string().optional()),
 	source: z.enum(["debrief", "practice", "mock", "manual"]).default("manual"),
+	/** How many were asked, without follow-ups. Only slothprep writes it. */
+	questions: z.number().int().optional().catch(undefined),
 });
 
 export const SessionSchema = FrontMatterSchema.extend({

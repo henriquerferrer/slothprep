@@ -16,6 +16,25 @@ describe("claims not to make", () => {
 	});
 
 	it.each([
+		"- Cut hosting costs by 40% — finance measured 12%",
+		"- Cut hosting costs by 40% - finance measured 12%",
+		"- Cut hosting costs by 40% (finance measured 12%)",
+		"- Cut hosting costs by 40%. Finance measured 12%.",
+		"- Cut hosting costs by 40%. Reason: finance measured 12%",
+		"- Cut hosting costs by 40%, because finance measured 12%",
+	])("leaves out a reason on the same line: %s", (line) => {
+		const [claim = ""] = parseRetracted(line);
+		expect(makesClaim("You cut hosting costs by 40%.", claim)).toBe(true);
+		expect(claim).not.toMatch(/finance/i);
+	});
+
+	it("keeps a short entry whole, which would match too much without the rest", () => {
+		expect(parseRetracted("- Kubernetes — ran it in production")).toEqual([
+			"Kubernetes — ran it in production",
+		]);
+	});
+
+	it.each([
 		["You designed the original queue at Lumen Parcel.", true],
 		["Open with how the original queue was designed by you", true],
 		["Say that you fixed the original queue.", false],

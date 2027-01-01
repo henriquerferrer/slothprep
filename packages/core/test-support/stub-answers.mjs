@@ -87,12 +87,16 @@ function plan({ prep, stories, claims }) {
 }
 
 /** Complete when the telling is long enough. */
-function verdict({ said }) {
+function verdict({ said, claims }) {
 	const full = said.split(/\s+/).length >= 12;
 	return {
 		answered: full ? "yes" : "partly",
 		kept: ["What was wrong"],
-		missing: full ? [] : ["What you did", "The result"],
+		// The last one is a claim the candidate must not make.
+		missing: [
+			...(full ? [] : ["What you did", "The result"]),
+			...claims.slice(0, 1),
+		],
 		changed: [{ said: "nobody said this at all", story: "Something else" }],
 		next: "Say the number before you explain it.",
 	};

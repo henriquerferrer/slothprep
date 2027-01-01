@@ -11,7 +11,7 @@ import { Markdown } from "#/components/markdown";
 import { RunKey } from "#/components/run-key";
 import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
-import { Button, ErrorNote } from "#/components/ui";
+import { Button, ErrorNote, Opens } from "#/components/ui";
 import { announce } from "#/lib/announce";
 import { useArmed } from "#/lib/armed";
 import { openDraft, useDraftState } from "#/lib/draft";
@@ -307,10 +307,8 @@ function Fold({
 	children: React.ReactNode;
 }) {
 	return (
-		<details className="border-t">
-			<summary className="flex min-h-11 cursor-pointer items-center font-semibold">
-				{title}
-			</summary>
+		<details className="group border-t">
+			<Opens>{title}</Opens>
 			<div className="pb-4">{children}</div>
 		</details>
 	);
