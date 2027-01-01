@@ -15,8 +15,8 @@
 		"check:fix": "biome check --write"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.4.5",
-		"turbo": "^2.11.10",
+		"@biomejs/biome": "2.6.12",
+		"turbo": "^2.11.19",
 		"typescript": "catalog:"
 	},
 	"description": "Interview practice studio built on career-ops"

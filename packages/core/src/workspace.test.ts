@@ -1,0 +1,177 @@
+import {
+	chmodSync,
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeEach, describe, expect, it } from "vitest";
+import { openWorkspace, WorkspaceError } from "./workspace";
+
+const FIXTURE = fileURLToPath(
+	new URL("../../../fixtures/career-ops", import.meta.url),
+);
+let root: string;
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "slothprep-ws-"));
+	cpSync(FIXTURE, root, { recursive: true });
+});
+
+describe("reading", () => {
+	it("joins a company's prep file, report and sessions", () => {
+		const companies = openWorkspace(root).companies();
+		const nw = companies.find((c) => c.company === "Northwind Robotics");
+		expect(nw?.slug).toBe("northwind-robotics-senior-platform-engineer");
+		expect(nw?.prep?.rounds).toHaveLength(3);
+		expect(nw?.report?.score).toBe(4.4);
+		expect(nw?.sessionIds).toEqual([
+			"northwind-robotics-senior-platform-engineer-screen-2026-12-14",
+		]);
+		expect(nw?.interviews).toHaveLength(2);
+		expect(companies.map((c) => c.company)).toContain("Halcyon Health");
+		expect(companies.map((c) => c.company)).not.toContain("Tern & Vale");
+	});
+
+	it("keeps general notes apart from company prep", () => {
+		const ws = openWorkspace(root);
+		expect(ws.notes()).toEqual([{ id: "study-plan", title: "Study plan" }]);
+		expect(ws.companies().map((c) => c.slug)).not.toContain("study-plan");
+	});
+
+	it("lists an unreadable session as a problem and keeps the others", () => {
+		writeFileSync(join(root, "interview-prep/sessions/bad.md"), "SecretCo");
+		const { sessions, problems } = openWorkspace(root).sessions();
+		expect(sessions).toHaveLength(2);
+		expect(problems).toEqual([
+			{ path: "interview-prep/sessions/bad.md", reason: expect.any(String) },
+		]);
+		expect(JSON.stringify(problems)).not.toContain("SecretCo");
+	});
+
+	it("works on an empty career-ops", () => {
+		const bare = mkdtempSync(join(tmpdir(), "slothprep-ws-"));
+		writeFileSync(join(bare, "AGENTS.md"), "");
+		mkdirSync(join(bare, "modes"));
+		const ws = openWorkspace(bare);
+		expect(ws.stories().stories).toEqual([]);
+		expect(ws.companies()).toEqual([]);
+		expect(ws.sessions().sessions).toEqual([]);
+	});
+
+	it("refuses a folder that is not career-ops", () => {
+		expect(() => openWorkspace(tmpdir())).toThrow(WorkspaceError);
+	});
+
+	it("skips one unreadable company file and reports it", () => {
+		writeFileSync(join(root, "secret.txt"), "x");
+		symlinkSync(join(root, "secret.txt"), join(root, "interview-prep/out.md"));
+		const tracker = join(root, "data/applications.md");
+		writeFileSync(
+			tracker,
+			readFileSync(tracker, "utf8").replace(
+				"reports/002-halcyon",
+				"reports/old/002-halcyon",
+			),
+		);
+		const ws = openWorkspace(root);
+		expect(ws.companies().map((c) => c.company)).toEqual([
+			"Halcyon Health",
+			"Northwind Robotics",
+		]);
+		expect(ws.notes()).toHaveLength(1);
+		expect(ws.problems()).toEqual([
+			{ path: "interview-prep/out.md", reason: expect.any(String) },
+		]);
+	});
+
+	it("does not read outside the paths it lists", () => {
+		const ws = openWorkspace(root);
+		writeFileSync(join(root, ".env"), "KEY=1");
+		expect(() => ws.read(".env")).toThrow(WorkspaceError);
+		expect(() => ws.read("interview-prep/../.env")).toThrow(WorkspaceError);
+		symlinkSync(join(root, ".env"), join(root, "interview-prep/link.md"));
+		expect(() => ws.read("interview-prep/link.md")).toThrow(WorkspaceError);
+	});
+});
+
+describe("writing", () => {
+	it("writes inside interview-prep", () => {
+		const ws = openWorkspace(root);
+		ws.write("interview-prep/sessions/new.score.json", "{}");
+		expect(
+			readFileSync(
+				join(root, "interview-prep/sessions/new.score.json"),
+				"utf8",
+			),
+		).toBe("{}");
+	});
+
+	it.each([
+		"data/applications.md",
+		"reports/001-northwind-robotics-2026-12-01.md",
+		"interview-prep/../data/applications.md",
+		"interview-prep",
+		"/etc/hosts",
+	])("refuses %s", (path) => {
+		expect(() => openWorkspace(root).write(path, "x")).toThrow(WorkspaceError);
+	});
+
+	it("refuses a symlink that leaves interview-prep", () => {
+		symlinkSync(join(root, "data"), join(root, "interview-prep/out"));
+		expect(() =>
+			openWorkspace(root).write("interview-prep/out/applications.md", "x"),
+		).toThrow(WorkspaceError);
+	});
+
+	it("refuses to overwrite a file that changed since it was read", () => {
+		const ws = openWorkspace(root);
+		const before = ws.read("interview-prep/story-bank.md");
+		writeFileSync(join(root, "interview-prep/story-bank.md"), "changed");
+		expect(() =>
+			ws.write("interview-prep/story-bank.md", "mine", { expected: before }),
+		).toThrow(/changed/);
+	});
+
+	it("refuses a file that is not UTF-8, so saving cannot damage it", () => {
+		const bank = join(root, "interview-prep/story-bank.md");
+		writeFileSync(bank, Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+		expect(() => openWorkspace(root).stories()).toThrow(/UTF-8/);
+	});
+
+	it("keeps a byte order mark and the file's permissions", () => {
+		const bank = join(root, "interview-prep/story-bank.md");
+		writeFileSync(bank, "\uFEFFhello");
+		chmodSync(bank, 0o600);
+		const ws = openWorkspace(root);
+		const before = ws.read("interview-prep/story-bank.md") ?? "";
+		ws.write("interview-prep/story-bank.md", `${before}!`, {
+			expected: before,
+		});
+		expect(readFileSync(bank, "utf8")).toBe("\uFEFFhello!");
+		expect(statSync(bank).mode & 0o777).toBe(0o600);
+	});
+
+	it("reports a dangling folder link without an absolute path", () => {
+		symlinkSync(join(root, "nowhere"), join(root, "interview-prep/gone"));
+		try {
+			openWorkspace(root).write("interview-prep/gone/x.json", "x");
+			expect.unreachable();
+		} catch (e) {
+			expect(e).toBeInstanceOf(WorkspaceError);
+			expect(String(e)).not.toContain(root);
+		}
+	});
+
+	it("never replaces an existing file when asked to create one", () => {
+		const ws = openWorkspace(root);
+		expect(() =>
+			ws.write("interview-prep/story-bank.md", "x", { expected: null }),
+		).toThrow(/changed/);
+	});
+});
