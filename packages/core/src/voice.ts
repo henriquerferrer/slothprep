@@ -66,20 +66,27 @@ interface Waiting {
 }
 
 export type Voice = ReturnType<typeof openVoice>;
-/** After this long without trouble, an old crash no longer counts. */
-const STEADY_MS = 10 * 60_000;
 
 export function openVoice(opts: {
 	command: readonly [string, ...string[]];
 	env?: Record<string, string>;
 	timeoutMs?: number;
 	idleMs?: number;
+	/** After this long without trouble, an old crash no longer counts. */
+	steadyMs?: number;
 }) {
 	// The first request also waits for the models to load.
-	const { command, timeoutMs = 60_000, idleMs = 15 * 60_000 } = opts;
+	const {
+		command,
+		timeoutMs = 60_000,
+		idleMs = 15 * 60_000,
+		steadyMs = 10 * 60_000,
+	} = opts;
 	let idle: NodeJS.Timeout | undefined;
 	const waiting = new Map<number, Waiting>();
 	let child: ChildProcess | null = null;
+	/** Gives up on the process that runs now. */
+	let giveUp = () => {};
 	let deaths = 0;
 	let gone: VoiceErrorKind | null = null;
 	let closed = false;
@@ -105,7 +112,7 @@ export function openVoice(opts: {
 			child = null;
 			if (kind === "missing") gone = kind;
 			else {
-				if (Date.now() - startedAt > STEADY_MS) deaths = 0;
+				if (Date.now() - startedAt > steadyMs) deaths = 0;
 				deaths++;
 				if (deaths > 1) gone = "broken";
 			}
@@ -116,6 +123,10 @@ export function openVoice(opts: {
 			waiting.clear();
 			// Ready again by the time the next question has been asked.
 			if (!gone && !closed) start();
+		};
+		giveUp = () => {
+			died("stopped");
+			now.kill("SIGKILL");
 		};
 		now.on("error", () => died("missing"));
 		now.on("close", () => died("stopped"));
@@ -163,13 +174,15 @@ export function openVoice(opts: {
 			if (closed) return reject(new VoiceError("stopped"));
 			if (gone) return reject(new VoiceError(gone));
 			const to = child ?? start();
+			const stuck = giveUp;
 			rest();
 			const id = ++n;
 			const late = () => {
 				waiting.delete(id);
 				reject(new VoiceError("timeout"));
 				// It works on one thing at a time, so everything else is stuck too.
-				to.kill("SIGKILL");
+				// The next request goes to a new one and not to this one's last breath.
+				stuck();
 			};
 			const entry: Waiting = {
 				reject,

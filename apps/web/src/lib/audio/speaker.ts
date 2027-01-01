@@ -1,5 +1,8 @@
 import { SPEECH_RATE } from "@slothprep/core/spoken";
 
+/** The clock of a sound that plays moves many times in this time. */
+const STUCK_MS = 1500;
+
 /** Plays sound that arrives in parts, without gaps. */
 export function openSpeaker() {
 	const context = new AudioContext({ sampleRate: SPEECH_RATE });
@@ -14,9 +17,15 @@ export function openSpeaker() {
 			silent = false;
 			await Promise.race([
 				context.resume(),
-				new Promise((r) => setTimeout(r, 500)),
+				new Promise((r) => setTimeout(r, 1500)),
 			]);
-			return context.state === "running";
+			if (context.state !== "running") return false;
+			// It can also say so while the sound of the computer is stuck.
+			const from = context.currentTime;
+			for (let i = 0; i < 20 && context.currentTime === from; i++) {
+				await new Promise((r) => setTimeout(r, 50));
+			}
+			return context.currentTime > from;
 		},
 		play(pcm: string) {
 			if (silent) return;
@@ -43,13 +52,26 @@ export function openSpeaker() {
 				if (playing.size === 0) wake();
 			};
 		},
-		/** Waits until everything so far has been heard. */
-		async done() {
+		/**
+		 * Waits until everything so far has been heard. False when the sound of
+		 * the computer got stuck, which would otherwise last for ever.
+		 */
+		async done(): Promise<boolean> {
 			while (playing.size > 0) {
+				const before = context.currentTime;
 				await new Promise<void>((r) => {
-					wake = r;
+					const look = setTimeout(r, STUCK_MS);
+					wake = () => {
+						clearTimeout(look);
+						r();
+					};
 				});
+				if (playing.size > 0 && context.currentTime === before) {
+					this.stop();
+					return false;
+				}
 			}
+			return true;
 		},
 		/** Stops, and drops what still comes, until the next `ready`. */
 		stop() {

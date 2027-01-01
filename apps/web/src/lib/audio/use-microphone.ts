@@ -1,3 +1,4 @@
+import { speakingSeconds } from "@slothprep/core/measure";
 import { HEARING_RATE, joinSaid, type Said } from "@slothprep/core/spoken";
 import type { Heard } from "@slothprep/core/voice";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -32,6 +33,7 @@ export function useMicrophone(on: {
 }) {
 	const [state, setState] = useState<"off" | Hearing>("off");
 	const [problem, setProblem] = useState<string | null>(null);
+	const [seconds, setSeconds] = useState<number | null>(null);
 	const latest = useRef(on);
 	latest.current = on;
 	const mic = useRef<Microphone | null>(null);
@@ -50,6 +52,7 @@ export function useMicrophone(on: {
 		mic.current?.pause();
 		if (!latest.current.stay?.() || mic.current?.lost()) close();
 		setState("off");
+		setSeconds(null);
 	}, [close]);
 	useEffect(
 		() => () => {
@@ -62,12 +65,20 @@ export function useMicrophone(on: {
 		if (state !== "off") announce(SAYS[state]);
 	}, [state]);
 
+	// Between two answers it may stay open, but not when nobody comes back.
+	useEffect(() => {
+		if (state !== "off") return;
+		const timer = setTimeout(close, QUIET_MINUTES * 60_000);
+		return () => clearTimeout(timer);
+	}, [state, close]);
+
 	const start = useCallback(
 		async (before: Said = { text: "", seconds: null }) => {
 			const key = crypto.randomUUID();
 			run.current = key;
 			early.current = before;
 			const current = () => run.current === key;
+			const earlier = before.seconds ?? speakingSeconds(before.text);
 			setProblem(null);
 			setState("starting");
 			try {
@@ -83,6 +94,7 @@ export function useMicrophone(on: {
 				early.current = null;
 				mic.current.record();
 				setState("listening");
+				setSeconds(earlier);
 				let heard: Heard | null = null;
 				let quiet = 0;
 				let left = false;
@@ -98,6 +110,7 @@ export function useMicrophone(on: {
 						},
 					});
 					if (!current()) return;
+					setSeconds(earlier + heard.seconds);
 					if (heard.words.length > 0) {
 						latest.current.onSaid(joinSaid(before, heard));
 					}
@@ -140,6 +153,11 @@ export function useMicrophone(on: {
 	return {
 		state,
 		problem,
+		/**
+		 * How long the answer is so far. Words come at the next pause, and time
+		 * does not wait for them. Null while it does not listen.
+		 */
+		seconds,
 		start,
 		/** Ends the answer. `onOver` follows once the rest is written down. */
 		stop: useCallback(() => {

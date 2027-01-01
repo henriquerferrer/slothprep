@@ -114,6 +114,31 @@ describe("the speech program", () => {
 		await expect(voice.listen()).rejects.toThrow(/too long/);
 	});
 
+	it("replaces a program that is stuck", async () => {
+		open("stuck-once", { timeoutMs: 300 });
+		await expect(voice.listen()).rejects.toThrow(/too long/);
+		expect(await voice.listen()).toMatchObject({ words: [] });
+		expect(calls().filter((c) => c.op === "start")).toHaveLength(2);
+	});
+
+	it("forgets a crash after a while without trouble", async () => {
+		open("crash", { steadyMs: 200 });
+		for (let i = 0; i < 3; i++) {
+			await voice.listen();
+			await new Promise((r) => setTimeout(r, 300));
+			await voice.hear(pcm);
+			await expect(voice.hear(pcm)).rejects.toThrow(VoiceError);
+		}
+		expect(await voice.listen()).toMatchObject({ words: [] });
+	});
+
+	it("is not put to rest while something is asked", async () => {
+		open("slow", { idleMs: 100 });
+		// Takes half a second, in which nothing else is asked.
+		expect(await voice.listen()).toMatchObject({ words: [] });
+		expect(calls().filter((c) => c.op === "start")).toHaveLength(1);
+	});
+
 	it("says what to do when it is not there", async () => {
 		voice = openVoice({ command: ["/nowhere/python"] });
 		await expect(voice.listen()).rejects.toThrow(/just voice-setup/);
@@ -128,10 +153,10 @@ describe("the speech program", () => {
 	});
 });
 
-it("knows when an answer is over", () => {
-	const run = spawnSync("python3", ["-m", "unittest", "test_turns"], {
+it("hears, writes down and speaks as it should, with stand-ins for the models", () => {
+	const run = spawnSync("python3", ["-m", "unittest", "discover"], {
 		cwd: fileURLToPath(new URL("../../../voice", import.meta.url)),
 		encoding: "utf8",
 	});
-	expect(run.stderr).toMatch(/Ran [1-9]\d* tests[\s\S]*OK/);
+	expect(run.stderr).toMatch(/Ran (?:19|[2-9]\d) tests[\s\S]*OK/);
 });
