@@ -1,4 +1,5 @@
 {
+	"order": 7,
 	"title": "Batch pipeline",
 	"summary": "Clean records in batches, then a pool of workers, then failures, progress and resuming.",
 	"minutes": 60,

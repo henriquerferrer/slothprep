@@ -1,0 +1,196 @@
+import { longDate } from "@slothprep/core/dates";
+import {
+	useMutation,
+	useQueryClient,
+	useSuspenseQuery,
+} from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { z } from "zod";
+import {
+	Button,
+	buttonClass,
+	Choices,
+	Empty,
+	ErrorNote,
+	Field,
+	inputClass,
+	PageHeader,
+	Section,
+	Tag,
+} from "#/components/ui";
+import {
+	logProblem,
+	type ProblemInput,
+	ProblemSchema,
+	problemsQuery,
+} from "#/server/problems";
+
+export const Route = createFileRoute("/drills/problems")({
+	validateSearch: z.object({ again: z.string().optional().catch(undefined) }),
+	loader: ({ context }) => context.queryClient.ensureQueryData(problemsQuery),
+	component: ProblemsPage,
+});
+
+const RATING = { again: "Not yet", hard: "Hard", good: "Good", easy: "Easy" };
+
+function ProblemsPage() {
+	const { again } = Route.useSearch();
+	const navigate = Route.useNavigate();
+	const client = useQueryClient();
+	const { data } = useSuspenseQuery(problemsQuery);
+	const chosen = data.problems.find((p) => p.id === again);
+	const save = useMutation({
+		mutationFn: (input: ProblemInput) => {
+			const checked = ProblemSchema.safeParse(input);
+			if (!checked.success) {
+				throw new Error(
+					checked.error.issues[0]?.path[0] === "url"
+						? "The link must start with http:// or https://."
+						: "Fill in the name, the minutes and how it went.",
+				);
+			}
+			return logProblem({ data: checked.data });
+		},
+		onSuccess: async () => {
+			await client.invalidateQueries({ queryKey: ["drills"] });
+			await client.invalidateQueries({ queryKey: ["files"] });
+			await navigate({ search: {} });
+		},
+	});
+
+	if (data.problem) {
+		return (
+			<>
+				<PageHeader title="Problems" />
+				<ErrorNote>{data.problem}</ErrorNote>
+			</>
+		);
+	}
+	return (
+		<>
+			<PageHeader
+				title="Problems"
+				lead="Log what you solved on another site. Give each one 25 minutes at most; what was hard comes back sooner."
+			/>
+			<form
+				key={`${again}-${save.submittedAt}-${save.isSuccess}`}
+				className="grid max-w-2xl gap-6 pb-12"
+				onSubmit={(e) => {
+					e.preventDefault();
+					const form = new FormData(e.currentTarget);
+					save.mutate({
+						title: String(form.get("title") ?? ""),
+						url: String(form.get("url") ?? "").trim(),
+						difficulty: form.get("difficulty") as ProblemInput["difficulty"],
+						minutes: Number(form.get("minutes")),
+						solved: form.get("solved") as ProblemInput["solved"],
+					});
+				}}
+			>
+				<Field label="Name">
+					<input
+						name="title"
+						required
+						maxLength={200}
+						defaultValue={chosen?.title}
+						className={inputClass}
+					/>
+				</Field>
+				<Field label="Link" hint="Optional.">
+					<input
+						name="url"
+						type="url"
+						maxLength={500}
+						defaultValue={chosen?.url ?? ""}
+						className={inputClass}
+					/>
+				</Field>
+				<Choices
+					label="Difficulty"
+					name="difficulty"
+					defaultValue={chosen?.difficulty ?? "medium"}
+					options={[
+						["easy", "Easy"],
+						["medium", "Medium"],
+						["hard", "Hard"],
+					]}
+				/>
+				<Field label="Minutes">
+					<input
+						name="minutes"
+						type="number"
+						inputMode="numeric"
+						min={1}
+						max={600}
+						required
+						className={`${inputClass} max-w-32`}
+					/>
+				</Field>
+				<Choices
+					label="How did you solve it?"
+					name="solved"
+					options={[
+						["alone", "On my own"],
+						["hint", "With a hint"],
+						["no", "I did not"],
+					]}
+				/>
+				{save.error && <ErrorNote>{save.error.message}</ErrorNote>}
+				<div>
+					<Button type="submit" disabled={save.isPending}>
+						{save.isPending ? "Saving" : "Save result"}
+					</Button>
+				</div>
+			</form>
+			<Section title="Coming back">
+				{data.problems.length === 0 && (
+					<Empty>
+						<p>No problems yet. The first one you log appears here.</p>
+					</Empty>
+				)}
+				{data.problems.length > 0 && (
+					<ul className="divide-y border-y">
+						{data.problems.map((p) => (
+							<li
+								key={p.key}
+								className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3"
+							>
+								<span>
+									{p.url ? (
+										<a
+											href={p.url}
+											target="_blank"
+											rel="noreferrer"
+											className="inline-flex min-h-11 items-center font-semibold text-canopy underline underline-offset-4"
+										>
+											{p.title}
+										</a>
+									) : (
+										<span className="font-semibold">{p.title}</span>
+									)}
+									<span className="block text-muted-foreground">
+										{longDate(p.due)}
+									</span>
+								</span>
+								<span className="flex items-center gap-3">
+									{p.last && (
+										<Tag tone={p.last === "again" ? "gap" : "plain"}>
+											{RATING[p.last]}
+										</Tag>
+									)}
+									<Link
+										to="/drills/problems"
+										search={{ again: p.id }}
+										className={buttonClass({ variant: "quiet" })}
+									>
+										Log again
+									</Link>
+								</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</Section>
+		</>
+	);
+}

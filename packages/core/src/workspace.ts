@@ -15,6 +15,12 @@ import { careerOpsStatus } from "./career-ops";
 import { type Prep, parsePrep } from "./prep";
 import { NOT_PREP } from "./prep-files";
 import { parseReport, type Report } from "./reports";
+import {
+	emptyProgress,
+	type Progress,
+	ProgressFormatError,
+	parseProgress,
+} from "./schedule";
 import { parseSession, type Session, SessionFormatError } from "./sessions";
 import { parseStoryBank } from "./stories";
 import { slugify } from "./text";
@@ -43,6 +49,7 @@ const READABLE = [
 // Files in interview-prep/ that are not about one company.
 const LIVE_STATUS = /^(responded|interview|offer)$/i;
 
+const PROGRESS = `${PREP}/progress.json`;
 export const STORY_BANK = `${PREP}/story-bank.md`;
 
 export interface FileProblem {
@@ -70,7 +77,9 @@ export type Workspace = ReturnType<typeof openWorkspace>;
 
 const posix = (p: string) => p.split(sep).join("/");
 const reasonOf = (e: unknown) =>
-	e instanceof WorkspaceError || e instanceof SessionFormatError
+	e instanceof WorkspaceError ||
+	e instanceof SessionFormatError ||
+	e instanceof ProgressFormatError
 		? e.message
 		: "The file could not be read.";
 
@@ -228,6 +237,37 @@ export function openWorkspace(dir: string | undefined) {
 		return { sessions: out, problems };
 	}
 
+	/** What was practised and when it is due. A damaged file gives a problem. */
+	function progress():
+		| { progress: Progress; problem: null }
+		| { progress: null; problem: FileProblem } {
+		try {
+			const text = read(PROGRESS);
+			return {
+				progress: text === null ? emptyProgress() : parseProgress(text),
+				problem: null,
+			};
+		} catch (e) {
+			return {
+				progress: null,
+				problem: { path: PROGRESS, reason: reasonOf(e) },
+			};
+		}
+	}
+
+	/** Throws, changing nothing, when the file cannot be read as progress. */
+	function updateProgress(change: (p: Progress) => Progress): Progress {
+		const text = read(PROGRESS);
+		const before = text === null ? emptyProgress() : parseProgress(text);
+		const after = change(before);
+		if (after !== before) {
+			write(PROGRESS, `${JSON.stringify(after, null, "\t")}\n`, {
+				expected: text,
+			});
+		}
+		return after;
+	}
+
 	/** Prep files follow career-ops' template; anything else is a general note. */
 	const isCompanyPrep = (text: string) =>
 		/^#\s+Interview Intel:/im.test(text) || /^###\s+Round\s+\d+:/im.test(text);
@@ -260,6 +300,7 @@ export function openWorkspace(dir: string | undefined) {
 		}),
 		...scanPrep().problems,
 		...sessions().problems,
+		...[progress().problem].filter((p) => p !== null),
 	];
 
 	function notes(): { id: string; title: string }[] {
@@ -383,6 +424,8 @@ export function openWorkspace(dir: string | undefined) {
 		list,
 		stories,
 		sessions,
+		progress,
+		updateProgress,
 		notes,
 		problems,
 		tracker,

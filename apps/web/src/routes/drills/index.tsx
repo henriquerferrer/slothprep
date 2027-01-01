@@ -1,7 +1,7 @@
 import { localDay, longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageHeader, Tag } from "#/components/ui";
+import { buttonClass, PageHeader, Tag } from "#/components/ui";
 import { pageTitle } from "#/lib/page";
 import { drillsQuery } from "#/server/drills";
 
@@ -18,6 +18,14 @@ function DrillsPage() {
 			<PageHeader
 				title="Drills"
 				lead="Build something in stages, against the clock, with tests you cannot see. No code completion, as in the room."
+				actions={
+					<Link
+						to="/drills/problems"
+						className={buttonClass({ variant: "quiet" })}
+					>
+						Log a problem
+					</Link>
+				}
 			/>
 			<ul className="mb-10 divide-y border-y">
 				{data.map((d) => (
@@ -52,16 +60,19 @@ function DrillsPage() {
 
 function Progress({
 	open,
+	due,
 	attempts,
 	best,
 	levels,
 }: {
 	open: boolean;
+	due: boolean;
 	attempts: number;
 	best: number;
 	levels: number;
 }) {
 	if (open) return <Tag tone="due">In progress</Tag>;
+	if (due) return <Tag tone="due">Due</Tag>;
 	if (attempts === 0) return <Tag>{levels} levels</Tag>;
 	return (
 		<Tag tone={best === levels ? "good" : "plain"}>

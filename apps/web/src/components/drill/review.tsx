@@ -7,7 +7,7 @@ import { useState } from "react";
 import { CodeEditor } from "#/components/code-editor";
 import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
-import { buttonClass, PageHeader, Section } from "#/components/ui";
+import { buttonClass, ErrorNote, PageHeader, Section } from "#/components/ui";
 import { runQuery } from "#/server/drills";
 
 /** A finished attempt: time per level, the code at every run, one solution. */
@@ -16,11 +16,15 @@ export function DrillReview({
 	drill,
 	files,
 	reference,
+	due,
+	progressProblem,
 }: {
 	attempt: Attempt;
 	drill: PublicDrill;
 	files: Files;
 	reference: SourceFile[] | null;
+	due: string | null;
+	progressProblem: string | null;
 }) {
 	const [tab, setTab] = useState("final");
 	const run = tab.startsWith("run-") ? Number(tab.slice(4)) : null;
@@ -50,6 +54,18 @@ export function DrillReview({
 					</Link>
 				}
 			/>
+			{due && (
+				<p className="pb-8 text-lg">
+					Comes back on <strong>{longDate(due)}</strong>, from how this went.
+				</p>
+			)}
+			{progressProblem && (
+				<div className="pb-8">
+					<ErrorNote>
+						This attempt is not scheduled. {progressProblem}
+					</ErrorNote>
+				</div>
+			)}
 			<Section title="Time per level">
 				{attempt.passed.length === 0 ? (
 					<p className="text-muted-foreground">No level passed this time.</p>

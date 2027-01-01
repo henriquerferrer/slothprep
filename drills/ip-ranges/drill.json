@@ -1,4 +1,5 @@
 {
+	"order": 5,
 	"title": "IP ranges",
 	"summary": "Walk through address blocks lazily, backwards, in steps, and around exclusions.",
 	"minutes": 45,

@@ -1,4 +1,5 @@
 {
+	"order": 1,
 	"title": "Key-value store",
 	"summary": "Set and get, then values at a time, then expiry, then backups.",
 	"minutes": 90,

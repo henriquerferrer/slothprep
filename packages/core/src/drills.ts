@@ -9,6 +9,8 @@ import { parseExact } from "./exact-json";
 // and tests.json (written by drills/generate.py).
 
 export const DrillFileSchema = z.object({
+	/** Place in the list: what to practise first. */
+	order: z.number().int().positive(),
 	title: z.string().min(1),
 	summary: z.string().min(1),
 	minutes: z.number().int().positive(),
@@ -37,6 +39,7 @@ export interface DrillLevel {
 export interface Drill {
 	id: string;
 	dir: string;
+	order: number;
 	title: string;
 	summary: string;
 	minutes: number;
@@ -53,7 +56,7 @@ export function loadDrills(root: string): Drill[] {
 			(d) => d.isDirectory() && existsSync(join(root, d.name, "drill.json")),
 		)
 		.map((d) => loadDrill(root, d.name))
-		.sort((a, b) => a.title.localeCompare(b.title));
+		.sort((a, b) => a.order - b.order);
 }
 
 function loadDrill(root: string, id: string): Drill {

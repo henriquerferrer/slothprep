@@ -1,4 +1,5 @@
 {
+	"order": 4,
 	"title": "Turn-based game with replay",
 	"summary": "Rules and turns, then undo and redo, then saving a game as text and playing it back.",
 	"minutes": 60,

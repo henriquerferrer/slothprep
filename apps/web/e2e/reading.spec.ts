@@ -13,6 +13,7 @@ const ROUTES = [
 	"/notes/study-plan",
 	"/drills",
 	"/drills/kv-store",
+	"/drills/problems",
 ];
 
 test("Today leads with the next interview and the missing stories", async ({
@@ -118,6 +119,12 @@ for (const route of ROUTES) {
 					els
 						.filter(
 							(e) => e.checkVisibility() && !e.closest("p, .sr-only, .prose"),
+						)
+						// A radio or checkbox is tapped through the label around it.
+						.map((e) =>
+							e.matches("[type=radio], [type=checkbox]")
+								? (e.closest("label") ?? e)
+								: e,
 						)
 						.filter((e) => e.getBoundingClientRect().height < 44)
 						.map((e) => e.textContent || e.getAttribute("name")),

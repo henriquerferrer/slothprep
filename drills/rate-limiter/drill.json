@@ -1,4 +1,5 @@
 {
+	"order": 10,
 	"title": "Rate limiter",
 	"summary": "Fixed windows, then a sliding window, then limits per key.",
 	"minutes": 45,

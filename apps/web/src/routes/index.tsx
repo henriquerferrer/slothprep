@@ -1,4 +1,5 @@
 import { longDate } from "@slothprep/core/dates";
+import type { DueItem } from "@slothprep/core/schedule";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { buttonClass, Empty, PageHeader, Section, Tag } from "#/components/ui";
@@ -19,6 +20,40 @@ export function whenLabel(days: number) {
 	if (days === 1) return "Tomorrow";
 	return `In ${days} days`;
 }
+
+function DueLink({ item }: { item: DueItem }) {
+	const className =
+		"flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 hover:bg-lichen/50";
+	const id = item.key.slice(item.key.indexOf(":") + 1);
+	const body = (
+		<>
+			<span>
+				<strong>{item.title}</strong>
+				<span className="text-muted-foreground">, {KIND_LABEL[item.kind]}</span>
+			</span>
+			<span className="text-muted-foreground">Due {longDate(item.due)}</span>
+		</>
+	);
+	return item.kind === "drill" ? (
+		<Link to="/drills/$id" params={{ id }} className={className}>
+			{body}
+		</Link>
+	) : (
+		<Link to="/drills/problems" search={{ again: id }} className={className}>
+			{body}
+		</Link>
+	);
+}
+
+const KIND_LABEL: Record<DueItem["kind"], string> = {
+	drill: "drill",
+	problem: "problem",
+	story: "story",
+	question: "question",
+	design: "system design",
+	talk: "presentation",
+	mock: "mock interview",
+};
 
 function Today() {
 	const { data } = useSuspenseQuery(todayQuery);
@@ -61,8 +96,60 @@ function Today() {
 				}
 			/>
 
+			<Section title="Practise today">
+				{data.due.length > 0 ? (
+					<ul className="divide-y border-y">
+						{data.due.map((i) => (
+							<li key={i.key}>
+								<DueLink item={i} />
+							</li>
+						))}
+					</ul>
+				) : (
+					<Empty
+						action={
+							data.fresh && (
+								<Link
+									to="/drills/$id"
+									params={{ id: data.fresh.id }}
+									className={buttonClass({ variant: "quiet" })}
+								>
+									Open {data.fresh.title}
+								</Link>
+							)
+						}
+					>
+						<p>
+							Nothing is due
+							{data.nextDue && ` until ${longDate(data.nextDue)}`}.
+							{data.fresh && " Try a drill you have not done yet."}
+						</p>
+					</Empty>
+				)}
+			</Section>
+
+			<Section title="Are you ready?">
+				<ul className="divide-y border-y">
+					{data.readiness.map((c) => (
+						<li
+							key={c.id}
+							className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3"
+						>
+							<span>{c.label}</span>
+							{c.state === "unmeasured" ? (
+								<span className="text-muted-foreground">Not measured yet</span>
+							) : (
+								<Tag tone={c.state === "met" ? "good" : "plain"}>
+									{c.state === "met" ? "Yes" : `${c.have} of ${c.need}`}
+								</Tag>
+							)}
+						</li>
+					))}
+				</ul>
+			</Section>
+
 			{later.length > 0 && (
-				<Section title="After that">
+				<Section title="Later interviews">
 					<ul className="divide-y border-y">
 						{later.map((i) => (
 							<li key={`${i.slug}-${i.round}-${i.when}`}>
