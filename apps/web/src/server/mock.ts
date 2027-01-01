@@ -1,0 +1,132 @@
+import type { Mock } from "@slothprep/core/mock";
+import { MockSetupSchema } from "@slothprep/core/mock-setup";
+import { queryOptions } from "@tanstack/react-query";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+const Id = z.object({ id: z.string().min(1).max(100) });
+
+/** The interview without the briefing, which the page has no use for. */
+const forPage = ({ briefing: _, ...mock }: Mock) => mock;
+export type PageMock = ReturnType<typeof forPage>;
+
+const getSetup = createServerFn({ method: "GET" }).handler(async () => {
+	const { workspace } = await import("./open.server");
+	const { mockRoom, confidentialNames } = await import("./mock.server");
+	const { localDay } = await import("@slothprep/core/dates");
+	return {
+		companies: workspace()
+			.companies()
+			.map(({ slug, company, role }) => ({ slug, company, role })),
+		names: confidentialNames().length,
+		unfinished: mockRoom()
+			.list()
+			.filter((m) => !m.sessionId && m.turns.some((t) => t.answer !== null))
+			.map(({ id, setup, startedAt }) => ({
+				id,
+				company: setup.company,
+				round: setup.round,
+				startedOn: localDay(startedAt),
+			})),
+	};
+});
+
+const getNames = createServerFn({ method: "GET" }).handler(async () => {
+	const { confidentialNames } = await import("./mock.server");
+	return confidentialNames();
+});
+
+export const saveNames = createServerFn({ method: "POST" })
+	.validator(z.object({ names: z.array(z.string().max(200)).max(200) }))
+	.handler(async ({ data }) => {
+		const { workspace } = await import("./open.server");
+		const { NAMES_FILE, serializeNames } = await import(
+			"@slothprep/core/briefing"
+		);
+		workspace().write(NAMES_FILE, serializeNames(data.names));
+	});
+
+export const startMock = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			slug: z.string().max(300).nullable(),
+			setup: MockSetupSchema.omit({ company: true, role: true }),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const { workspace } = await import("./open.server");
+		const { mockRoom } = await import("./mock.server");
+		const { interviewerBriefing } = await import("@slothprep/core/briefing");
+		const ws = workspace();
+		const entry = ws.companies().find((c) => c.slug === data.slug);
+		const { id } = mockRoom().start(
+			{
+				...data.setup,
+				company: entry?.company ?? "",
+				role: entry?.role ?? "",
+			},
+			interviewerBriefing(ws, entry?.slug ?? null),
+		);
+		return id;
+	});
+
+const getMock = createServerFn({ method: "GET" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { mockRoom, confidentialNames } = await import("./mock.server");
+		const mock = mockRoom().get(data.id);
+		return mock && { mock: forPage(mock), names: confidentialNames() };
+	});
+
+export const answerMock = createServerFn({ method: "POST" })
+	.validator(
+		Id.extend({
+			/** Position of the question the page shows. */
+			turn: z.number().int().min(0),
+			text: z.string().max(50_000),
+			// Any length: a page can stay open for days, or the clock can be set.
+			seconds: z.number(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const { mockRoom } = await import("./mock.server");
+		return forPage(
+			mockRoom().answer(data.id, data.text, data.seconds, data.turn),
+		);
+	});
+
+/** The interviewer's next words as they come, then the interview as it is. */
+export const speakNext = createServerFn({ method: "POST" })
+	.validator(Id)
+	.handler(async function* ({ data }) {
+		const { mockRoom, partsOf } = await import("./mock.server");
+		for await (const part of partsOf((on) => mockRoom().next(data.id, on))) {
+			yield "text" in part
+				? { text: part.text, mock: null }
+				: { text: "", mock: forPage(part.done) };
+		}
+	});
+
+/** Ends the interview, saves it once and starts its score. Null when nothing was answered. */
+export const finishMock = createServerFn({ method: "POST" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { mockRoom } = await import("./mock.server");
+		const { saveSession, startScoring } = await import("./scores.server");
+		const { toSession } = await import("@slothprep/core/mock");
+		const mock = mockRoom().finish(data.id);
+		if (mock.sessionId) return mock.sessionId;
+		const session = toSession(mock);
+		if (session.turns.length === 0) return null;
+		const id = saveSession(session);
+		mockRoom().saved(mock.id, id);
+		startScoring(id);
+		return id;
+	});
+
+const mock = <T>(key: readonly string[], queryFn: () => Promise<T>) =>
+	queryOptions({ queryKey: ["mock", ...key], queryFn, staleTime: 0 });
+export const setupQuery = mock(["setup"], () => getSetup());
+export const namesQuery = mock(["names"], () => getNames());
+export const mockQuery = (id: string) =>
+	mock(["one", id], () => getMock({ data: { id } }));

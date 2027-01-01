@@ -1,7 +1,8 @@
 import { longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Empty, PageHeader, Section, Tag } from "#/components/ui";
+import { Levels } from "#/components/score/levels";
+import { buttonClass, Empty, PageHeader, Section, Tag } from "#/components/ui";
 import { pageTitle } from "#/lib/page";
 import { historyQuery } from "#/server/workspace";
 
@@ -28,7 +29,13 @@ function HistoryPage() {
 			<PageHeader
 				title="History"
 				lead="Every session in your career-ops folder, newest first."
+				actions={
+					<Link to="/import" className={buttonClass({ variant: "quiet" })}>
+						Import a transcript
+					</Link>
+				}
 			/>
+			<Levels scored={data.scored} />
 			{data.sessions.length === 0 ? (
 				<Empty>
 					<p>No sessions yet. Your first mock interview will appear here.</p>

@@ -55,6 +55,8 @@ const ResultSchema = z.looseObject({
 	/** Problems: who solved it. */
 	solved: z.enum(["alone", "hint", "no"]).optional(),
 	difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+	/** Sessions: when the score it comes from was made. */
+	scoredAt: z.iso.datetime().optional(),
 });
 export type ResultInput = z.input<typeof ResultSchema>;
 export type Result = z.infer<typeof ResultSchema>;

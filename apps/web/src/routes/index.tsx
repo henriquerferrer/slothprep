@@ -45,6 +45,10 @@ function DueLink({ item }: { item: DueItem }) {
 		<Link to="/drills/$id" params={{ id }} className={className}>
 			{body}
 		</Link>
+	) : item.kind === "question" ? (
+		<Link to="/mock" search={{ ask: item.title }} className={className}>
+			{body}
+		</Link>
 	) : (
 		<Link to="/drills/problems" search={{ again: id }} className={className}>
 			{body}

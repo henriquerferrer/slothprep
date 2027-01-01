@@ -1,0 +1,42 @@
+{
+	"about": "Everything is 'we', no result, no reasons. A clear no.",
+	"expect": {
+		"call": "no-hire",
+		"levels": {
+			"ownership": [1, 2],
+			"evidence": [1, 2],
+			"judgment": [1, 2]
+		},
+		"answers": {
+			"1": ["thin", "missed"],
+			"2": ["thin", "missed"]
+		}
+	},
+	"briefing": "## The role\n\nSenior platform engineer at a parcel company. Owns the reliability of the event pipeline and leads other teams without being their manager.",
+	"session": {
+		"company": "practice",
+		"role": "Senior Platform Engineer",
+		"round": "behavioral",
+		"date": "2026-12-01",
+		"source": "mock",
+		"turns": [
+			{
+				"question": "Tell me about a hard reliability problem you owned.",
+				"competencies": [],
+				"answer": "So we had a lot of problems with the platform, and as a team we really worked on making it more stable. We did a lot of improvements, we changed some of the services, and we had good collaboration between everyone. In the end it was much better and everybody was happy with the outcome."
+			},
+			{
+				"question": "What was your part in that?",
+				"competencies": [],
+				"answer": "We all worked on it together. I was involved in most of the meetings and helped where it was needed. It was really a team effort."
+			},
+			{
+				"question": "How did you decide what to change first?",
+				"competencies": [],
+				"answer": "We looked at what was most important and we prioritised that. We follow best practices."
+			}
+		],
+		"delivery": "typed",
+		"answer_seconds": [90, 90, 90]
+	}
+}

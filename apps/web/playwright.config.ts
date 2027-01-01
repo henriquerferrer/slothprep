@@ -5,6 +5,7 @@ import {
 	FIXTURE,
 	PROJECTS,
 	type ProjectName,
+	repo,
 	stateDir,
 } from "./e2e/env";
 
@@ -44,6 +45,7 @@ export default defineConfig({
 			CAREER_OPS_DIR: careerOpsDir(name),
 			SLOTHPREP_ALLOWED_HOSTS: "phone.test",
 			SLOTHPREP_STATE_DIR: stateDir(name),
+			SLOTHPREP_CLAUDE: repo("packages/core/test-support/stub-claude.mjs"),
 		},
 	})),
 });

@@ -172,6 +172,7 @@ const getNote = createServerFn({ method: "GET" })
 
 const getHistory = createServerFn({ method: "GET" }).handler(async () => {
 	const { workspace } = await import("./open.server");
+	const { scoredSessions } = await import("./scores.server");
 	const { sessions, problems } = workspace().sessions();
 	return {
 		problems,
@@ -184,6 +185,28 @@ const getHistory = createServerFn({ method: "GET" }).handler(async () => {
 			source: session.source,
 			questions: session.turns.length,
 		})),
+		/** Oldest first, for the levels over time. */
+		scored: scoredSessions()
+			.sort(
+				(a, b) =>
+					a.session.date.localeCompare(b.session.date) ||
+					a.score.at.localeCompare(b.score.at),
+			)
+			// Levels of different rubrics do not compare.
+			.filter((s, _, all) => {
+				const newest = all.at(-1)?.score.rubric.version;
+				return s.score.rubric.version === newest;
+			})
+			.slice(-8)
+			.map(({ id, session, score }) => ({
+				id,
+				date: session.date,
+				dimensions: score.dimensions.map(({ id, label, level }) => ({
+					id,
+					label,
+					level,
+				})),
+			})),
 	};
 });
 

@@ -1,0 +1,45 @@
+{
+	"about": "Specific, owned, measured, with trade-offs. A clear hire.",
+	"expect": {
+		"call": "hire",
+		"levels": {
+			"answer": [3, 4],
+			"ownership": [3, 4],
+			"evidence": [3, 4],
+			"judgment": [3, 4],
+			"structure": [3, 4]
+		},
+		"answers": {
+			"1": ["strong", "solid"],
+			"2": ["strong", "solid"],
+			"3": ["strong", "solid"]
+		}
+	},
+	"briefing": "## The role\n\nSenior platform engineer at a parcel company. Owns the reliability of the event pipeline and leads other teams without being their manager.",
+	"session": {
+		"company": "practice",
+		"role": "Senior Platform Engineer",
+		"round": "behavioral",
+		"date": "2026-12-01",
+		"source": "mock",
+		"turns": [
+			{
+				"question": "Tell me about a hard reliability problem you owned.",
+				"competencies": [],
+				"answer": "We were losing about one tracking event in two hundred, and depots had stopped trusting the numbers. Nobody owned it, so I took it. I first built a counter on both ends of the queue, because three teams each had a theory and no data. After replaying one day of traffic I could show that a worker confirmed a message before it wrote it, so every restart lost what was in memory. I moved the confirmation after the write and made the write safe to repeat. Loss went from half a percent to zero over the next fourteen million events, measured with the same counter. Two depots that had gone back to paper returned to the system within a month. Priya on the depot team did the replay tooling with me, and it would have taken me weeks longer alone."
+			},
+			{
+				"question": "What did that fix cost, and what did you consider instead?",
+				"competencies": [],
+				"answer": "Confirming after the write costs about eight milliseconds per event, and it means a message can be delivered twice, which is why the write had to be repeatable. The alternative was a managed queue with exactly-once delivery. I priced it: four months to migrate, and a dependency the team had no experience with. I told the director I would take the slower confirmation now and revisit the managed queue when volume doubled. It has not doubled yet, and the decision still holds."
+			},
+			{
+				"question": "Tell me about a time you disagreed with another team.",
+				"competencies": [],
+				"answer": "The routing team wanted to drop events older than an hour during peaks. I thought that would hide the exact failures we were chasing. I asked their lead to walk me through their worst day, and it turned out their real problem was memory, not age. So I proposed that we spill old events to disk instead, and I wrote the first version in their code base so it was not just my opinion. Their memory peak fell by a third, and we kept every event. Looking back, I argued on the ticket for a week before I asked about their worst day. Now I start there."
+			}
+		],
+		"delivery": "typed",
+		"answer_seconds": [90, 90, 90]
+	}
+}

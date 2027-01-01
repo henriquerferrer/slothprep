@@ -1,0 +1,38 @@
+{
+	"about": "Honest and clear, at the size of a first job. Not a senior.",
+	"expect": {
+		"call": "no-hire",
+		"levels": {
+			"ownership": [2, 4],
+			"structure": [3, 4],
+			"answer": [2, 4]
+		}
+	},
+	"briefing": "## The role\n\nStaff engineer. Sets technical direction for four teams and has led at least one change across an organisation.",
+	"session": {
+		"company": "practice",
+		"role": "Staff Platform Engineer",
+		"round": "behavioral",
+		"date": "2026-12-01",
+		"source": "mock",
+		"turns": [
+			{
+				"question": "Tell me about the largest technical change you led.",
+				"competencies": [],
+				"answer": "Last year I renamed the columns of our reporting table so that they matched the names the finance team uses. I asked two people in finance which names confused them, wrote the migration, and ran it on a Sunday. It took two days. Since then they have stopped asking me what the columns mean, which used to happen about once a week."
+			},
+			{
+				"question": "Who did you have to convince?",
+				"competencies": [],
+				"answer": "My team lead. He was worried that a report would break, so I searched for every use of the old names, found four, and changed them in the same pull request."
+			},
+			{
+				"question": "How do you set direction for other teams?",
+				"competencies": [],
+				"answer": "I have not done that yet. I usually bring a proposal to my team lead and he talks to the other teams."
+			}
+		],
+		"delivery": "typed",
+		"answer_seconds": [90, 90, 90]
+	}
+}

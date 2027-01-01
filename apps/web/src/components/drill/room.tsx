@@ -13,6 +13,7 @@ import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
 import { Button, ErrorNote } from "#/components/ui";
 import { announce } from "#/lib/announce";
+import { useArmed } from "#/lib/armed";
 import { openDraft, useDraftState } from "#/lib/draft";
 import { problemText } from "#/lib/page";
 import { runTests, stopAttempt } from "#/server/drills";
@@ -87,14 +88,7 @@ export function DrillRoom({
 		if (saving === "saved") away.current = false;
 	}, [saving]);
 
-	// The second half of a double click on "Stop here" can land on the button
-	// that ends the attempt, so that one works a moment later.
-	const [armed, setArmed] = useState(false);
-	useEffect(() => {
-		if (!stopping) return setArmed(false);
-		const timer = setTimeout(() => setArmed(true), 700);
-		return () => clearTimeout(timer);
-	}, [stopping]);
+	const armed = useArmed(stopping);
 	const stopButton = useRef<HTMLButtonElement>(null);
 	const keepGoing = () => {
 		setStopping(false);

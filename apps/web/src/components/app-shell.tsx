@@ -1,15 +1,38 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpenText, Building2, History, Sun, Timer } from "lucide-react";
+import {
+	BookOpenText,
+	Building2,
+	Dumbbell,
+	History,
+	type LucideIcon,
+	MessagesSquare,
+	Sun,
+	Timer,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useAnnouncement } from "#/lib/announce";
 
+interface NavItem {
+	to: string;
+	label: string;
+	icon: LucideIcon;
+	/** Only on a phone, or only in the side list. */
+	phone?: true;
+	desk?: true;
+}
+
 const NAV = [
 	{ to: "/", label: "Today", icon: Sun },
-	{ to: "/drills", label: "Drills", icon: Timer },
+	{ to: "/practice", label: "Practice", icon: Dumbbell, phone: true },
+	{ to: "/mock", label: "Mock", icon: MessagesSquare, desk: true },
+	{ to: "/drills", label: "Drills", icon: Timer, desk: true },
 	{ to: "/stories", label: "Stories", icon: BookOpenText },
 	{ to: "/companies", label: "Companies", icon: Building2 },
 	{ to: "/history", label: "History", icon: History },
-] as const;
+] satisfies NavItem[];
+
+// A phone has room for five tabs, so there every way to practise shares one.
+const PRACTICE = ["/practice", "/mock", "/drills"];
 
 /** Moves focus to the new page's heading, as loading a page would. */
 function useFocusOnNavigation() {
@@ -31,6 +54,8 @@ function useFocusOnNavigation() {
 export function AppShell({ children }: { children: ReactNode }) {
 	const announcement = useAnnouncement();
 	useFocusOnNavigation();
+	const pathname = useRouterState({ select: (s) => s.location.pathname });
+	const practising = PRACTICE.some((p) => pathname.startsWith(p));
 	return (
 		<div className="md:grid md:min-h-dvh md:grid-cols-[13rem_1fr]">
 			<a
@@ -48,7 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 						slothprep
 					</Link>
 					<nav aria-label="Main" className="mt-4 grid gap-1">
-						{NAV.map(({ to, label, icon: Icon }) => (
+						{NAV.filter((n) => !n.phone).map(({ to, label, icon: Icon }) => (
 							<Link
 								key={to}
 								to={to}
@@ -75,11 +100,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 				aria-label="Main"
 				className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-sunken pb-[env(safe-area-inset-bottom)] md:hidden"
 			>
-				{NAV.map(({ to, label, icon: Icon }) => (
+				{NAV.filter((n) => !n.desk).map(({ to, label, icon: Icon }) => (
 					<Link
 						key={to}
 						to={to}
 						activeOptions={{ exact: to === "/" }}
+						{...(to === "/practice" && practising
+							? { "aria-current": "page" }
+							: {})}
 						className="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm aria-[current=page]:bg-surface aria-[current=page]:font-bold"
 					>
 						<Icon aria-hidden className="size-5 text-canopy" />
