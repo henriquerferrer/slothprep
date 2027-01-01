@@ -8,7 +8,7 @@ import {
 } from "ts-fsrs";
 import { z } from "zod";
 import type { Attempt } from "./attempts";
-import { localDate } from "./dates";
+import { localDay } from "./dates";
 
 // What was practised, how it went, and when to do it again. Ratings are worked
 // out from results in code; FSRS turns them into dates.
@@ -74,6 +74,8 @@ export const ProgressSchema = z.looseObject({
 });
 export type Progress = z.infer<typeof ProgressSchema>;
 
+const NewerSchema = z.looseObject({ version: z.number().gt(1) });
+
 export class ProgressFormatError extends Error {
 	override name = "ProgressFormatError";
 }
@@ -82,8 +84,15 @@ export const emptyProgress = (): Progress => ({ version: 1, items: {} });
 
 export function parseProgress(text: string): Progress {
 	try {
-		return ProgressSchema.parse(JSON.parse(text));
-	} catch {
+		const json: unknown = JSON.parse(text);
+		if (NewerSchema.safeParse(json).success) {
+			throw new ProgressFormatError(
+				"progress.json was written by a newer slothprep. Update this one to use it.",
+			);
+		}
+		return ProgressSchema.parse(json);
+	} catch (e) {
+		if (e instanceof ProgressFormatError) throw e;
 		throw new ProgressFormatError(
 			"progress.json is damaged. Restore it from a backup, or rename it to start again.",
 		);
@@ -149,6 +158,10 @@ const scheduler = fsrs({
 	enable_short_term: false,
 });
 
+// FSRS counts days in UTC. Noon of the local calendar day keeps its days the
+// same as the user's, in every time zone and across clock changes.
+const noonOf = (moment: string) => `${localDay(moment)}T12:00:00.000Z`;
+
 /** Adds one result and reschedules. Returns `p` itself if it was counted. */
 export function record(
 	p: Progress,
@@ -157,7 +170,10 @@ export function record(
 ): Progress {
 	const old = p.items[item.key];
 	if (old?.history.some((h) => h.ref === result.ref)) return p;
-	const at = new Date(result.at);
+	const last = old?.card.last_review ?? "";
+	const day = noonOf(result.at);
+	// A result can turn up late; it never moves the schedule back.
+	const at = new Date([day, last].sort().at(-1) ?? day);
 	const card = (old?.card ?? createEmptyCard(at)) as Card;
 	const next = scheduler.next(card, at, GRADE[result.rating]).card;
 	const { key, ...rest } = item;
@@ -190,7 +206,7 @@ const asDue = (key: string, i: Item): DueItem => ({
 	kind: i.kind,
 	title: i.title,
 	url: i.url ?? null,
-	due: localDate(new Date(i.card.due)),
+	due: i.card.due.slice(0, 10),
 	last: i.history.at(-1)?.rating ?? null,
 });
 

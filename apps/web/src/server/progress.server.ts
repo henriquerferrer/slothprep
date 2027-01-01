@@ -1,25 +1,25 @@
-import { attemptResult, rateDrill, record } from "@slothprep/core/schedule";
+import {
+	attemptResult,
+	type Progress,
+	rateDrill,
+	record,
+} from "@slothprep/core/schedule";
 import { drillRoom } from "./drills.server";
 import { workspace } from "./open.server";
 
 const message = (e: unknown) =>
 	e instanceof Error ? e.message : "Progress could not be saved.";
 
-/**
- * Counts every finished attempt that is not in progress.json yet, which also
- * picks up drills done before career-ops was connected. The attempt itself is
- * safe either way, so a problem is returned, not thrown.
- */
-export function recordAttempts(): string | null {
+/** Adds every finished attempt that progress.json does not have yet. */
+function withAttempts(before: Progress): Progress {
 	const { drills, attempts } = drillRoom();
-	const done = attempts
-		.list()
-		.reverse()
-		// Opened but never run: nothing was practised.
-		.filter((a) => a.finishedAt && a.runs.length > 0);
-	try {
-		workspace().updateProgress((before) =>
-			done.reduce((p, a) => {
+	return (
+		attempts
+			.list()
+			.reverse()
+			// Opened but never run: nothing was practised.
+			.filter((a) => a.finishedAt && a.runs.length > 0)
+			.reduce((p, a) => {
 				const drill = drills.find((d) => d.id === a.drillId);
 				if (!drill || !a.finishedAt) return p;
 				const result = attemptResult(a, drill.levels);
@@ -35,19 +35,29 @@ export function recordAttempts(): string | null {
 						levels: result.levels,
 					},
 				);
-			}, before),
-		);
-		return null;
-	} catch (e) {
-		return message(e);
-	}
+			}, before)
+	);
 }
 
-/** Progress for reading, or why there is none. */
-export function readProgress() {
+/**
+ * Progress with everything finished so far counted in. Counting happens on
+ * reading, so an attempt that could not be saved, or was made before career-ops
+ * was connected, is picked up the next time anyone looks. Attempts are safe in
+ * their own files either way, so a problem is returned and not thrown.
+ */
+export function readProgress(): {
+	progress: Progress | null;
+	problem: string | null;
+} {
 	try {
-		const { progress, problem } = workspace().progress();
-		return { progress, problem: problem?.reason ?? null };
+		const ws = workspace();
+		const { progress, problem } = ws.progress();
+		if (!progress) return { progress, problem: problem.reason };
+		try {
+			return { progress: ws.updateProgress(withAttempts), problem: null };
+		} catch (e) {
+			return { progress, problem: message(e) };
+		}
 	} catch (e) {
 		return { progress: null, problem: message(e) };
 	}

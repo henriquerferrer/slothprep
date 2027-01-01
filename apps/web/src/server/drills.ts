@@ -131,9 +131,7 @@ export const stopAttempt = createServerFn({ method: "POST" })
 	.validator(Id)
 	.handler(async ({ data }) => {
 		const { drillRoom } = await import("./drills.server");
-		const { recordAttempts } = await import("./progress.server");
 		drillRoom().attempts.finish(data.id);
-		recordAttempts();
 	});
 
 const drills = <T>(key: readonly unknown[], queryFn: () => Promise<T>) =>

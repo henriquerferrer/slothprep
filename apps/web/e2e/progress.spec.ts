@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { careerOpsDir, repo } from "./env";
@@ -19,7 +19,7 @@ test("Today shows what is due and what ready means", async ({ page }) => {
 	);
 	const ready = page.getByRole("region", { name: "Are you ready?" });
 	await expect(
-		ready.getByRole("listitem").filter({ hasText: "Level 3 of a drill" }),
+		ready.getByRole("listitem").filter({ hasText: "Three levels of a drill" }),
 	).toContainText("0 of 2");
 	await expect(
 		ready.getByRole("listitem").filter({ hasText: "system design" }),
@@ -46,6 +46,60 @@ test("finishing a drill schedules it", async ({ page }, info) => {
 	expect(items(info.project.name)["drill:text-store"].history).toMatchObject([
 		{ rating: "easy" },
 	]);
+});
+
+test("a finished drill that could not be scheduled is scheduled later", async ({
+	page,
+}, info) => {
+	const prep = join(careerOpsDir(info.project.name), "interview-prep");
+	await page.goto("/drills/cache");
+	await page.getByRole("button", { name: /Start the clock|Continue/ }).click();
+	await page.getByRole("button", { name: "Run the tests" }).click();
+	await expect(
+		page.getByRole("region", { name: "Test results" }),
+	).toBeVisible();
+	chmodSync(prep, 0o555);
+	try {
+		await page.getByRole("button", { name: "Stop here" }).click();
+		await page.getByRole("button", { name: "End this attempt" }).click();
+		await expect(page.getByRole("alert")).toContainText("not scheduled");
+	} finally {
+		chmodSync(prep, 0o755);
+	}
+	await page.reload();
+	await expect(page.getByText(/^Comes back on/)).toBeVisible();
+	await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a problem that could not be saved stays in the form", async ({
+	page,
+}, info) => {
+	await page.goto("/drills/problems");
+	await page.getByLabel("Name").fill("Word ladder");
+	await page.getByLabel("Minutes").fill("20");
+	await page.getByLabel("With a hint").check();
+	await page.route("**/_serverFn/**", (r) =>
+		r.request().method() === "POST" ? r.abort() : r.continue(),
+	);
+	await page.getByRole("button", { name: "Save result" }).click();
+	await expect(page.getByRole("alert")).toContainText("is not running");
+	await expect(page.getByLabel("Name")).toHaveValue("Word ladder");
+	await expect(page.getByLabel("Minutes")).toHaveValue("20");
+	await page.unroute("**/_serverFn/**");
+	// Two clicks at once are one result.
+	await page
+		.getByRole("button", { name: "Save result" })
+		.evaluate((b: HTMLButtonElement) => {
+			b.click();
+			b.click();
+		});
+	await expect(
+		page.getByRole("listitem").filter({ hasText: "Word ladder" }),
+	).toBeVisible();
+	await expect(page.getByLabel("Name")).toHaveValue("");
+	expect(items(info.project.name)["problem:word-ladder"].history).toHaveLength(
+		1,
+	);
 });
 
 test("a problem from elsewhere is logged and comes back", async ({
@@ -90,7 +144,10 @@ test("a damaged progress file is reported and left alone", async ({
 		expect(readFileSync(file, "utf8")).toBe("{ broken");
 
 		await page.goto("/");
-		await expect(page.getByText(/progress\.json is damaged/)).toBeVisible();
+		const due = page.getByRole("region", { name: "Practise today" });
+		await expect(due).toContainText("progress.json is damaged");
+		await expect(due).not.toContainText("Nothing is due");
+		await expect(page.getByText("Not measured yet")).toHaveCount(0);
 		await page.goto("/drills/problems");
 		await expect(page.getByRole("alert")).toBeVisible();
 		await expect(page.getByLabel("Name")).toHaveCount(0);

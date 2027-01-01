@@ -5,6 +5,7 @@ import {
 	useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
 import {
 	Button,
@@ -18,6 +19,7 @@ import {
 	Section,
 	Tag,
 } from "#/components/ui";
+import { pageTitle, problemText } from "#/lib/page";
 import {
 	logProblem,
 	type ProblemInput,
@@ -28,8 +30,12 @@ import {
 export const Route = createFileRoute("/drills/problems")({
 	validateSearch: z.object({ again: z.string().optional().catch(undefined) }),
 	loader: ({ context }) => context.queryClient.ensureQueryData(problemsQuery),
+	head: () => pageTitle("Problems"),
 	component: ProblemsPage,
 });
+
+const newRef = () =>
+	`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 const RATING = { again: "Not yet", hard: "Hard", good: "Good", easy: "Easy" };
 
@@ -39,6 +45,7 @@ function ProblemsPage() {
 	const client = useQueryClient();
 	const { data } = useSuspenseQuery(problemsQuery);
 	const chosen = data.problems.find((p) => p.id === again);
+	const [ref, setRef] = useState(newRef);
 	const save = useMutation({
 		mutationFn: (input: ProblemInput) => {
 			const checked = ProblemSchema.safeParse(input);
@@ -54,6 +61,7 @@ function ProblemsPage() {
 		onSuccess: async () => {
 			await client.invalidateQueries({ queryKey: ["drills"] });
 			await client.invalidateQueries({ queryKey: ["files"] });
+			setRef(newRef());
 			await navigate({ search: {} });
 		},
 	});
@@ -73,12 +81,14 @@ function ProblemsPage() {
 				lead="Log what you solved on another site. Give each one 25 minutes at most; what was hard comes back sooner."
 			/>
 			<form
-				key={`${again}-${save.submittedAt}-${save.isSuccess}`}
+				// A new form for a new result. A result that failed to save stays.
+				key={`${again}-${ref}`}
 				className="grid max-w-2xl gap-6 pb-12"
 				onSubmit={(e) => {
 					e.preventDefault();
 					const form = new FormData(e.currentTarget);
 					save.mutate({
+						ref,
 						title: String(form.get("title") ?? ""),
 						url: String(form.get("url") ?? "").trim(),
 						difficulty: form.get("difficulty") as ProblemInput["difficulty"],
@@ -135,7 +145,7 @@ function ProblemsPage() {
 						["no", "I did not"],
 					]}
 				/>
-				{save.error && <ErrorNote>{save.error.message}</ErrorNote>}
+				{save.error && <ErrorNote>{problemText(save.error)}</ErrorNote>}
 				<div>
 					<Button type="submit" disabled={save.isPending}>
 						{save.isPending ? "Saving" : "Save result"}

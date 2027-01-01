@@ -5,6 +5,8 @@ import { z } from "zod";
 // Coding problems solved somewhere else. Only the result is kept here.
 
 export const ProblemSchema = z.object({
+	/** Made by the form, so sending it twice counts once. */
+	ref: z.string().min(8).max(100),
 	title: z.string().trim().min(1).max(200),
 	url: z
 		.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(500)])
@@ -42,7 +44,6 @@ export const logProblem = createServerFn({ method: "POST" })
 		const { workspace } = await import("./open.server");
 		const { rateProblem, record } = await import("@slothprep/core/schedule");
 		const { slugify } = await import("@slothprep/core/text");
-		const { randomUUID } = await import("node:crypto");
 		const seconds = Math.round(data.minutes * 60);
 		const id = slugify(data.title) || encodeURIComponent(data.title);
 		workspace().updateProgress((p) =>
@@ -55,7 +56,7 @@ export const logProblem = createServerFn({ method: "POST" })
 					...(data.url && { url: data.url }),
 				},
 				{
-					ref: randomUUID(),
+					ref: data.ref,
 					at: new Date().toISOString(),
 					rating: rateProblem({
 						solved: data.solved,

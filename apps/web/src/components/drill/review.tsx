@@ -62,7 +62,8 @@ export function DrillReview({
 			{progressProblem && (
 				<div className="pb-8">
 					<ErrorNote>
-						This attempt is not scheduled. {progressProblem}
+						{!due && "This attempt is not scheduled. "}
+						{progressProblem}
 					</ErrorNote>
 				</div>
 			)}

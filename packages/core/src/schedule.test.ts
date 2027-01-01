@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Attempt } from "./attempts";
+import { daysBetween, localDate } from "./dates";
 import {
 	attemptResult,
 	dueItems,
@@ -8,6 +9,7 @@ import {
 	rateDrill,
 	rateProblem,
 	record,
+	schedule,
 } from "./schedule";
 
 const at = "2027-01-01T10:00:00.000Z";
@@ -129,6 +131,61 @@ describe("record", () => {
 			expect(() => parseProgress(text)).toThrow(/progress\.json/);
 			expect(() => parseProgress(text)).not.toThrow(/private/);
 		}
+	});
+});
+
+describe("days", () => {
+	const item = { key: "drill:kv", kind: "drill" as const, title: "KV" };
+	const local = (text: string) => new Date(text).toISOString();
+	const after = (...times: string[]) =>
+		times.reduce(
+			(p, t, i) =>
+				record(p, item, {
+					ref: `${i}`,
+					at: local(t),
+					rating: "good",
+					seconds: 1,
+				}),
+			emptyProgress(),
+		);
+	const gap = (...times: string[]) =>
+		daysBetween(
+			localDate(new Date(times.at(-1) ?? "")),
+			schedule(after(...times))[0]?.due ?? "",
+		);
+
+	it("go by the calendar here, whatever the hour", () => {
+		for (const zone of ["America/Los_Angeles", "Europe/Madrid", "UTC"]) {
+			vi.stubEnv("TZ", zone);
+			for (const [a, b] of [
+				["2027-01-04T15:00", "2027-01-05T15:00"],
+				["2027-01-04T16:30", "2027-01-05T15:30"],
+				["2027-01-04T23:50", "2027-01-05T00:10"],
+			] as const) {
+				expect(gap(a, b)).toBe(gap("2027-01-04T12:00", "2027-01-05T12:00"));
+			}
+			expect(gap("2027-01-04T00:30", "2027-01-04T02:10")).toBe(
+				gap("2027-01-04T12:00", "2027-01-04T12:10"),
+			);
+			// Across both clock changes.
+			expect(gap("2027-03-20T23:30")).toBe(gap("2027-01-04T12:00"));
+			expect(gap("2027-10-26T00:30")).toBe(gap("2027-01-04T12:00"));
+		}
+		vi.unstubAllEnvs();
+	});
+
+	it("accept a result older than the last one", () => {
+		const p = after("2027-01-10T12:00", "2027-01-04T12:00");
+		expect(p.items["drill:kv"]?.history).toHaveLength(2);
+		expect(schedule(p)[0]?.due.localeCompare("2027-01-10")).toBe(1);
+	});
+});
+
+describe("a file from a newer slothprep", () => {
+	it("is not called damaged", () => {
+		expect(() => parseProgress('{"version":2,"items":[]}')).toThrow(
+			/newer slothprep/,
+		);
 	});
 });
 

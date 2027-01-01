@@ -2,7 +2,14 @@ import { longDate } from "@slothprep/core/dates";
 import type { DueItem } from "@slothprep/core/schedule";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { buttonClass, Empty, PageHeader, Section, Tag } from "#/components/ui";
+import {
+	buttonClass,
+	Empty,
+	ErrorNote,
+	PageHeader,
+	Section,
+	Tag,
+} from "#/components/ui";
 import { midSentence, pageTitle, sentence } from "#/lib/page";
 import { todayQuery } from "#/server/workspace";
 
@@ -97,7 +104,12 @@ function Today() {
 			/>
 
 			<Section title="Practise today">
-				{data.due.length > 0 ? (
+				{data.progressProblem && (
+					<div className="pb-4">
+						<ErrorNote>{data.progressProblem}</ErrorNote>
+					</div>
+				)}
+				{data.due === null ? null : data.due.length > 0 ? (
 					<ul className="divide-y border-y">
 						{data.due.map((i) => (
 							<li key={i.key}>
@@ -128,25 +140,29 @@ function Today() {
 				)}
 			</Section>
 
-			<Section title="Are you ready?">
-				<ul className="divide-y border-y">
-					{data.readiness.map((c) => (
-						<li
-							key={c.id}
-							className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3"
-						>
-							<span>{c.label}</span>
-							{c.state === "unmeasured" ? (
-								<span className="text-muted-foreground">Not measured yet</span>
-							) : (
-								<Tag tone={c.state === "met" ? "good" : "plain"}>
-									{c.state === "met" ? "Yes" : `${c.have} of ${c.need}`}
-								</Tag>
-							)}
-						</li>
-					))}
-				</ul>
-			</Section>
+			{data.readiness && (
+				<Section title="Are you ready?">
+					<ul className="divide-y border-y">
+						{data.readiness.map((c) => (
+							<li
+								key={c.id}
+								className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3"
+							>
+								<span>{c.label}</span>
+								{c.state === "unmeasured" ? (
+									<span className="text-muted-foreground">
+										Not measured yet
+									</span>
+								) : (
+									<Tag tone={c.state === "met" ? "good" : "plain"}>
+										{c.state === "met" ? "Yes" : `${c.have} of ${c.need}`}
+									</Tag>
+								)}
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
 
 			{later.length > 0 && (
 				<Section title="Later interviews">
