@@ -42,18 +42,18 @@ export const logProblem = createServerFn({ method: "POST" })
 	.validator(ProblemSchema)
 	.handler(async ({ data }) => {
 		const { workspace } = await import("./open.server");
-		const { rateProblem, record, withdraw } = await import(
-			"@slothprep/core/schedule"
-		);
-		const { slugify } = await import("@slothprep/core/text");
+		const { problemKey, rateProblem, record, schedule, withdraw } =
+			await import("@slothprep/core/schedule");
 		const seconds = Math.round(data.minutes * 60);
-		const id = slugify(data.title) || encodeURIComponent(data.title);
-		workspace().updateProgress((p) =>
-			record(
-				// Sent again after the answer got lost, maybe corrected since.
-				withdraw(p, data.ref),
+		let key = "";
+		const progress = workspace().updateProgress((all) => {
+			// Sent again after the answer got lost, maybe corrected since.
+			const p = withdraw(all, data.ref);
+			key = problemKey(p, data.title);
+			return record(
+				p,
 				{
-					key: `problem:${id}`,
+					key,
 					kind: "problem",
 					title: data.title,
 					...(data.url && { url: data.url }),
@@ -71,8 +71,12 @@ export const logProblem = createServerFn({ method: "POST" })
 					solved: data.solved,
 					difficulty: data.difficulty,
 				},
-			),
-		);
+			);
+		});
+		return {
+			title: data.title,
+			due: schedule(progress).find((i) => i.key === key)?.due ?? null,
+		};
 	});
 
 export const problemsQuery = queryOptions({

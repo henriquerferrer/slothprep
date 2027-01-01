@@ -38,6 +38,6 @@ LEVELS = [
         case("fails twice, then works", [["web_failing", small, {f"{A}/2": 2}], ["crawl_hosts", [f"{A}/"], 4, 4], ["report"]]),
         case("fails for good", [["web_failing", small, {f"{A}/2": 9, f"{A}/1": 3}], ["crawl_hosts", [f"{A}/"], 4, 4], ["report"]]),
         case("the same start twice", [["web_failing", small, {}], ["crawl_hosts", [f"{A}/", f"{A}/#x"], 4, 1], ["report"], ["host_at_once", "a.test", 1]]),
-        case("a busy host does not block a quiet one", [["web_failing", {**{f"{A}/": [f"{A}/{i}" for i in range(120)]}, **{f"http://b.test/{i}": [f"http://b.test/{i + 1}"] for i in range(60)}}, {}], ["crawl_hosts", [f"{A}/", "http://b.test/0"], 3, 2], ["report"]], seconds=3),
+        case("a busy host does not block a quiet one", [["web_failing", {**{f"{A}/": [f"{A}/{i}" for i in range(120)]}, **{f"http://b.test/{i}": [f"http://b.test/{i + 1}"] for i in range(60)}}, {}], ["crawl_hosts", [f"{A}/", "http://b.test/0"], 3, 2], ["report"]], seconds=3.4),
     ],
 ]

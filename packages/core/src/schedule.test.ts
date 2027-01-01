@@ -3,9 +3,11 @@ import type { Attempt } from "./attempts";
 import { daysBetween, localDate } from "./dates";
 import {
 	attemptResult,
+	countAttempts,
 	dueItems,
 	emptyProgress,
 	parseProgress,
+	problemKey,
 	rateDrill,
 	rateProblem,
 	record,
@@ -56,6 +58,51 @@ describe("rateDrill", () => {
 		expect(rate([601, 1200, 1800], true)).toBe("hard");
 		expect(rate([60, 60], true)).toBe("again");
 		expect(rate([], true)).toBe("again");
+	});
+});
+
+describe("countAttempts", () => {
+	const drills = [{ id: "kv", title: "Store", levels }];
+	const ended = (over: Partial<Attempt> = {}) => ({
+		...attempt([600], over),
+		finishedAt: over.finishedAt ?? at,
+	});
+
+	it("counts each once, and again when it went on after all", () => {
+		const once = countAttempts(emptyProgress(), [ended()], drills);
+		expect(once.items["drill:kv"]?.history).toMatchObject([
+			{ at, rating: "again" },
+		]);
+		expect(countAttempts(once, [ended()], drills)).toBe(once);
+		// It was counted as left behind, and then finished in a tab still open.
+		const later = "2027-01-03T10:00:00.000Z";
+		const more = {
+			...attempt([600, 1200, 1800], { finishedAt: later }),
+			finishedAt: later,
+		};
+		const p = countAttempts(once, [more], drills);
+		expect(p.items["drill:kv"]?.history).toMatchObject([
+			{ at: later, rating: "easy" },
+		]);
+	});
+});
+
+describe("problemKey", () => {
+	const log = (p: ReturnType<typeof emptyProgress>, title: string) =>
+		record(
+			p,
+			{ key: problemKey(p, title), kind: "problem", title },
+			{ ref: title, at, rating: "good", seconds: 60 },
+		);
+
+	it("keeps names apart that differ only in punctuation", () => {
+		const p = ["C++ basics", "C# basics", "c++  Basics", "配列", "++"].reduce(
+			log,
+			emptyProgress(),
+		);
+		expect(Object.values(p.items).map((i) => i.history.length)).toEqual([
+			2, 1, 1, 1,
+		]);
 	});
 });
 

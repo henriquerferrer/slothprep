@@ -70,6 +70,14 @@ export async function runCases(
 	};
 	const width = Math.min(4, availableParallelism(), cases.length);
 	await Promise.all(Array.from({ length: width }, worker));
+	// A case about speed that ran out of time gets the computer to itself once.
+	// When that does not help, the solution is slow and the others are too.
+	for (const [i, c] of cases.entries()) {
+		if (!c.seconds || results[i]?.status !== "timeout") continue;
+		const again = await runCase(workDir, c, opts);
+		if (again.status === "timeout") break;
+		results[i] = again;
+	}
 	return results;
 }
 
@@ -87,7 +95,15 @@ function runCase(
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			python,
-			["-I", harness, workDir, c.sample ? "sample" : "hidden", String(seconds)],
+			// Unbuffered, so what was printed is there when it has to be stopped.
+			[
+				"-I",
+				"-u",
+				harness,
+				workDir,
+				c.sample ? "sample" : "hidden",
+				String(seconds),
+			],
 			{
 				cwd: workDir,
 				// Its own process group, so children it starts can be stopped too.

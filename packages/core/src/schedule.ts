@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import type { Attempt } from "./attempts";
 import { localDay } from "./dates";
+import { slugify } from "./text";
 
 // What was practised, how it went, and when to do it again. Ratings are worked
 // out from results in code; FSRS turns them into dates.
@@ -195,6 +196,51 @@ export function record(
 			[key]: withHistory({ ...old, ...rest, history }, history),
 		},
 	};
+}
+
+/** Counts attempts that are over, each once, oldest first. */
+export function countAttempts(
+	before: Progress,
+	ended: readonly (Attempt & { finishedAt: string })[],
+	drills: readonly {
+		id: string;
+		title: string;
+		levels: readonly { minutes: number }[];
+	}[],
+): Progress {
+	return ended.reduce((p, a) => {
+		const drill = drills.find((d) => d.id === a.drillId);
+		if (!drill) return p;
+		const key = `drill:${drill.id}`;
+		const old = p.items[key]?.history.find((h) => h.ref === a.id);
+		if (old?.at === a.finishedAt) return p;
+		const result = attemptResult(a, drill.levels);
+		return record(
+			// Counted as left behind, and then it went on in a tab still open.
+			old ? withdraw(p, a.id) : p,
+			{ key, kind: "drill", title: drill.title },
+			{
+				ref: a.id,
+				at: a.finishedAt,
+				rating: rateDrill(result),
+				seconds: result.seconds,
+				limit: result.limit,
+				levels: result.levels,
+			},
+		);
+	}, before);
+}
+
+/** Where a problem is kept: with its own name, whatever the name is made of. */
+export function problemKey(p: Progress, title: string): string {
+	const plain = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+	const base = `problem:${slugify(title) || "problem"}`;
+	let key = base;
+	for (let n = 2; ; n++) {
+		const taken = p.items[key];
+		if (!taken || plain(taken.title) === plain(title)) return key;
+		key = `${base}-${n}`;
+	}
 }
 
 /** Takes back every result with this `ref`, as if it had never been there. */

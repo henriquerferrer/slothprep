@@ -8,9 +8,11 @@ import { Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CodeEditor } from "#/components/code-editor";
 import { Markdown } from "#/components/markdown";
+import { RunKey } from "#/components/run-key";
 import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
 import { Button, ErrorNote } from "#/components/ui";
+import { announce } from "#/lib/announce";
 import { openDraft, useDraftState } from "#/lib/draft";
 import { problemText } from "#/lib/page";
 import { runTests, stopAttempt } from "#/server/drills";
@@ -52,6 +54,11 @@ export function DrillRoom({
 		onSuccess: async ({ results }) => {
 			if (!results) return;
 			setLast(results);
+			const passed = results.filter((r) => r.status === "passed").length;
+			// A passed level says so itself, below.
+			if (passed < results.length) {
+				announce(`${passed} of ${results.length} tests pass`);
+			}
 			await refresh();
 		},
 	});
@@ -70,6 +77,23 @@ export function DrillRoom({
 		if (!run.isPending) run.mutate();
 	};
 
+	// Once for every time the server goes away, not at every new try.
+	const away = useRef(false);
+	useEffect(() => {
+		if (saving === "failed" && !away.current) {
+			away.current = true;
+			announce("The newest code is not sent yet. It is being tried again.");
+		}
+		if (saving === "saved") away.current = false;
+	}, [saving]);
+
+	// A new level starts at the top of its brief.
+	const brief = useRef<HTMLElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the level changes
+	useEffect(() => {
+		if (brief.current) brief.current.scrollTop = 0;
+	}, [attempt.level]);
+
 	const level = drill.levels[attempt.level - 1];
 	const justPassed = attempt.passed.at(-1);
 	const seconds = useElapsed(attempt.levelStartedAt, now);
@@ -77,7 +101,7 @@ export function DrillRoom({
 
 	return (
 		<div data-wide className="lg:flex lg:h-dvh lg:flex-col lg:pb-0">
-			<header className="grid items-end gap-x-10 gap-y-4 pt-6 pb-5 md:grid-cols-[1fr_minmax(16rem,28rem)]">
+			<header className="grid items-end gap-x-10 gap-y-4 pt-6 pb-5 lg:grid-cols-[minmax(18rem,1fr)_minmax(16rem,28rem)]">
 				<div>
 					<h1
 						tabIndex={-1}
@@ -100,6 +124,7 @@ export function DrillRoom({
 			</header>
 			<div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(20rem,2fr)_3fr] lg:grid-rows-[minmax(0,1fr)] lg:pb-6">
 				<section
+					ref={brief}
 					aria-label="Brief"
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
 					tabIndex={0}
@@ -142,30 +167,48 @@ export function DrillRoom({
 						/>
 					</Tabs>
 					<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-						<Button onClick={go} disabled={run.isPending}>
+						<Button
+							onClick={go}
+							// Not `disabled`, which would throw focus off the button.
+							aria-disabled={run.isPending}
+						>
 							<Play aria-hidden />
 							{run.isPending ? "Running" : "Run the tests"}
 						</Button>
-						<span className="text-muted-foreground text-sm max-lg:hidden">
-							⌘ Enter. Press Escape, then Tab, to leave the editor.
+						<span className="pointer-coarse:hidden text-muted-foreground text-sm">
+							<RunKey /> runs them. Press Escape, then Tab, to leave the editor.
 						</span>
 						<span className="ml-auto text-muted-foreground text-sm">
 							{SAVING[saving]}
 						</span>
-						{stopping ? (
-							<Button
-								variant="danger"
-								onClick={() => stop.mutate()}
-								disabled={stop.isPending || run.isPending}
-							>
-								End this attempt
-							</Button>
-						) : (
-							<Button variant="plain" onClick={() => setStopping(true)}>
-								Stop here
-							</Button>
-						)}
+						{/* Stays where it is, so a double click opens and closes. */}
+						<Button
+							variant="plain"
+							aria-expanded={stopping}
+							onClick={() => setStopping(!stopping)}
+						>
+							Stop here
+						</Button>
 					</div>
+					{stopping && (
+						<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-clay border-l-4 bg-sunken px-4 py-3">
+							<p>
+								You then see a solution, and cannot go on with this attempt.
+							</p>
+							<div className="flex flex-wrap gap-2">
+								<Button variant="quiet" onClick={() => setStopping(false)}>
+									Keep going
+								</Button>
+								<Button
+									variant="danger"
+									onClick={() => stop.mutate()}
+									disabled={stop.isPending || run.isPending}
+								>
+									End this attempt
+								</Button>
+							</div>
+						</div>
+					)}
 					{saving === "refused" && (
 						<div className="grid justify-items-start gap-3">
 							<ErrorNote>{draft.refusal}</ErrorNote>
@@ -184,7 +227,18 @@ export function DrillRoom({
 									Level {justPassed.level} passed in {clock(justPassed.seconds)}
 									.
 								</strong>{" "}
-								Level {attempt.level} is open. Read it before you type.
+								Level {attempt.level} is open.{" "}
+								<button
+									type="button"
+									className="inline-flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4 lg:hidden"
+									onClick={() => {
+										brief.current?.scrollIntoView();
+										brief.current?.focus({ preventScroll: true });
+									}}
+								>
+									Read it before you type
+								</button>
+								<span className="max-lg:hidden">Read it before you type.</span>
 							</p>
 						)}
 					</div>

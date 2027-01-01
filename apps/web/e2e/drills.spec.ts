@@ -38,6 +38,12 @@ test("a wrong solution is explained, a right one unlocks the next level", async 
 	await expect(page.getByRole("main").getByRole("status")).toContainText(
 		"Level 1 passed",
 	);
+	// The new brief is in view, or one button away on a phone.
+	const read = page.getByRole("button", { name: "Read it before you type" });
+	if (await read.isVisible()) await read.click();
+	await expect(
+		page.getByRole("heading", { name: "Level 2: Values at a time" }),
+	).toBeInViewport();
 
 	const attempts = join(stateDir(info.project.name), "attempts");
 	const id = readdirSync(attempts).find((d) => d.startsWith("kv-store")) ?? "";
@@ -64,9 +70,19 @@ test("a draft is still there after a reload, and stopping shows the review", asy
 	await expect(
 		page.getByRole("region", { name: "Test results" }),
 	).toContainText("no simulate(commands) function");
+	// A double click is one decision, and ending takes two.
+	await page.getByRole("button", { name: "Stop here" }).dblclick();
+	await expect(page.getByRole("button", { name: "Stop here" })).toBeVisible();
+	await page.getByRole("button", { name: "Stop here" }).click();
+	await page.getByRole("button", { name: "Keep going" }).click();
 	await page.getByRole("button", { name: "Stop here" }).click();
 	await page.getByRole("button", { name: "End this attempt" }).click();
 	await expect(page.getByText("Stopped at level 1 of 3")).toBeVisible();
+	await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+	expect(await page.evaluate(() => window.scrollY)).toBe(0);
+	await expect(
+		page.getByRole("status").filter({ hasText: "The attempt is over" }),
+	).toHaveCount(1);
 	await page.getByRole("tab", { name: "One good solution" }).click();
 	await expect(page.getByRole("tabpanel")).toContainText("class Cache");
 	const a11y = await new AxeBuilder({ page }).analyze();
@@ -80,7 +96,14 @@ test("the room works at this width", async ({ page }) => {
 	await expect(page.getByRole("textbox", { name: "pricing.py" })).toContainText(
 		"What customers pay",
 	);
-	await page.getByRole("button", { name: "Run the tests" }).click();
+	// From the keyboard: focus stays, and the result is read out.
+	const run = page.getByRole("button", { name: "Run the tests" });
+	await run.focus();
+	await page.keyboard.press("Enter");
+	await expect(
+		page.getByRole("status").filter({ hasText: /^3 of 5 tests pass/ }),
+	).toHaveCount(1);
+	await expect(run).toBeFocused();
 	await expect(
 		page.getByRole("region", { name: "Test results" }),
 	).toContainText("3 of 5 tests pass");
@@ -330,8 +353,13 @@ test.describe("the code is never lost", () => {
 		await expect(
 			second.getByRole("button", { name: "Use the newest code" }),
 		).toBeVisible({ timeout: 10_000 });
+		// What the first tab shows, whole. `fill` may leave an earlier line there.
+		const shown = (await box(page).locator(".cm-line").allTextContents()).join(
+			"\n",
+		);
+		expect(shown).toContain("# first, and more");
 		const attempt = page.url().split("/").at(-1) ?? "";
-		expect(draft(info.project.name, attempt)).toBe("# first, and more\n");
+		expect(draft(info.project.name, attempt)).toBe(shown);
 	});
 
 	test("code that could not be sent before a reload is still there", async ({
@@ -383,6 +411,14 @@ test("the results can be read in a short window, and undo survives a tab switch"
 
 	await page.goto("/drills/bug-hunt");
 	await page.getByRole("button", { name: /Start the clock|Continue/ }).click();
+	await expect(page.getByRole("timer")).toBeVisible();
+	const title = page.getByRole("heading", { level: 1 });
+	for (const width of [320, 768, 800, 900, 1024, 1100, 1280]) {
+		await page.setViewportSize({ width, height: 800 });
+		const box = await title.boundingBox();
+		expect(box?.width, `at ${width}`).toBeGreaterThan(200);
+		expect(box?.height, `at ${width}`).toBeLessThan(110);
+	}
 	const first = page.getByRole("tab").first();
 	const name = (await first.textContent()) ?? "";
 	const editor = page.getByRole("textbox", { name });

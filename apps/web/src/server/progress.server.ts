@@ -1,42 +1,13 @@
-import {
-	attemptResult,
-	type Progress,
-	rateDrill,
-	record,
-} from "@slothprep/core/schedule";
+import { countAttempts, type Progress } from "@slothprep/core/schedule";
 import { drillRoom } from "./drills.server";
 import { workspace } from "./open.server";
 
 const message = (e: unknown) =>
 	e instanceof Error ? e.message : "Progress could not be saved.";
 
-/** Adds every finished attempt that progress.json does not have yet. */
 function withAttempts(before: Progress): Progress {
 	const { drills, attempts } = drillRoom();
-	return (
-		attempts
-			.list()
-			.reverse()
-			// Opened but never run: nothing was practised.
-			.filter((a) => a.finishedAt && a.runs.length > 0)
-			.reduce((p, a) => {
-				const drill = drills.find((d) => d.id === a.drillId);
-				if (!drill || !a.finishedAt) return p;
-				const result = attemptResult(a, drill.levels);
-				return record(
-					p,
-					{ key: `drill:${drill.id}`, kind: "drill", title: drill.title },
-					{
-						ref: a.id,
-						at: a.finishedAt,
-						rating: rateDrill(result),
-						seconds: result.seconds,
-						limit: result.limit,
-						levels: result.levels,
-					},
-				);
-			}, before)
-	);
+	return countAttempts(before, attempts.ended(), drills);
 }
 
 /**
