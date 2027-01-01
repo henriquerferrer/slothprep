@@ -264,7 +264,7 @@ test.describe("the code is never lost", () => {
 		).toContainText("# newer work");
 	});
 
-	test("leaving asks first when the code is too long to send on the way out", async ({
+	test("code that could not be sent before a reload is still there", async ({
 		page,
 	}, info) => {
 		await page.goto("/drills/file-system");
@@ -272,15 +272,25 @@ test.describe("the code is never lost", () => {
 			.getByRole("button", { name: /Start the clock|Continue/ })
 			.click();
 		const editor = page.getByRole("textbox", { name: "solution.py" });
+		await expect(editor).toBeVisible();
+		// More than browsers send for a page that is closing.
 		const long = `${`# ${"é123456789".repeat(40)}\n`.repeat(160)}# the end\n`;
-		await editor.fill(long);
-		const asked = page.waitForEvent("dialog");
-		await page.evaluate(() => setTimeout(() => window.location.reload()));
-		const dialog = await asked;
-		expect(dialog.type()).toBe("beforeunload");
-		await dialog.dismiss();
-		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-		expect(draft(info.project.name, "file-system")).toBe(long);
+		for (const text of ["# never sent\n", long]) {
+			await page.route("**/_serverFn/**", (r) =>
+				r.request().method() === "POST" ? r.abort() : r.continue(),
+			);
+			await editor.fill(text);
+			await page.reload();
+			await page.unroute("**/_serverFn/**");
+			await expect
+				.poll(() => draft(info.project.name, "file-system"), {
+					timeout: 10_000,
+				})
+				.toBe(text);
+		}
+		await expect(editor).toContainText("123456789");
+		await page.reload();
+		await expect(editor).toContainText("123456789");
 	});
 });
 
