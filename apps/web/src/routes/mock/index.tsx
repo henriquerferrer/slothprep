@@ -14,6 +14,7 @@ import {
 	Section,
 } from "#/components/ui";
 import { pageTitle, problemText } from "#/lib/page";
+import { remember, useRemembered } from "#/lib/remembered";
 import { setupQuery, startMock } from "#/server/mock";
 
 export const Route = createFileRoute("/mock/")({
@@ -45,12 +46,16 @@ function SetupPage() {
 	const { company, ask } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const { data } = useSuspenseQuery(setupQuery);
+	const last = useRemembered("mock-delivery");
+	const delivery = data.voice && last === "spoken" ? "spoken" : "typed";
 	const start = useMutation({
 		mutationFn: (form: FormData) => {
 			const text = (k: string) => String(form.get(k) ?? "").trim();
+			if (data.voice) remember("mock-delivery", text("delivery"));
 			return startMock({
 				data: {
 					slug: text("company") || null,
+					delivery: text("delivery") === "spoken" ? "spoken" : "typed",
 					setup: {
 						round: text("round") as Round,
 						interviewer: text("interviewer"),
@@ -73,7 +78,7 @@ function SetupPage() {
 		<>
 			<PageHeader
 				title="Mock interview"
-				lead="The interviewer stays in character and gives no feedback until it is over. Say each answer out loud, then type it as you said it."
+				lead="The interviewer stays in character and gives no feedback until it is over."
 			/>
 			{data.unfinished.length > 0 && (
 				<Section title="Not finished">
@@ -144,6 +149,29 @@ function SetupPage() {
 						["tough", "Sceptical"],
 					]}
 				/>
+				<div>
+					<Choices
+						key={delivery}
+						label="Your answers"
+						name="delivery"
+						defaultValue={delivery}
+						options={[
+							["typed", "Typed"],
+							...(data.voice ? ([["spoken", "Out loud"]] as const) : []),
+						]}
+					/>
+					<p className="pt-1.5 text-muted-foreground">
+						{data.voice ? (
+							"Out loud, the interviewer speaks too, and hears when you are done. Your voice stays on this computer; Claude gets the text."
+						) : (
+							<>
+								Say each one out loud, then type it as you said it. To talk with
+								the interviewer, run <code>just voice-setup</code> once. It
+								needs a Mac with Apple silicon and 3.5 GB of space.
+							</>
+						)}
+					</p>
+				</div>
 				<div className="grid grid-cols-2 gap-4">
 					<Field label="Questions">
 						<input

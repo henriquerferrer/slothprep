@@ -191,8 +191,13 @@ Rules:
 - Give every answer exactly once. "gap" is the first thing an interviewer would miss, in one sentence, or null if nothing is missing. "quote" is the passage the gap is about, copied word for word, or null. "next" is one concrete thing to do differently next time. Never write the answer for them and never suggest facts they did not mention.
 - "measured" holds counts made by a program. Use them for delivery; do not count anything yourself and do not repeat the numbers.
 - If an answer comes with "names", the candidate said a name they must keep confidential: make that the gap.
-- Some answers were typed, so ignore spelling. Judge length by the words, not by the typing time.
+- Some answers were typed, and spoken ones were written down by a program that mishears names and technical words. Ignore spelling and punctuation, and do not hold a word against the candidate that was clearly misheard. Judge length by the words, not by the time.
 - "call" is hire only if you would argue for this candidate at this level in the committee, on this interview alone. "reason" says what decided it in one or two sentences. Confidence is low when the interview was too short or too narrow to tell.`;
+
+const GIVEN: Record<string, string> = {
+	spoken: "spoken, written down by a program",
+	mixed: "some typed, some spoken and written down by a program",
+};
 
 export function gradePrompt(
 	session: Session,
@@ -211,9 +216,7 @@ export function gradePrompt(
 			role: session.role,
 			round: session.round,
 			answers: measures
-				? session.delivery === "spoken"
-					? "spoken"
-					: "typed"
+				? (GIVEN[String(session.delivery)] ?? "typed")
 				: "written down from memory or by another program, so grade content only",
 		},
 		briefing,

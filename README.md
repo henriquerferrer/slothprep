@@ -46,12 +46,33 @@ to you: from memory, in one minute, for another question, against a sceptic, or
 from a cold question.
 
 When a drill is over you can ask for a review of your code. It points at your
-lines and never writes code. To practise out loud with the voice mode of another
-app, copy a briefing from "Use a voice app instead" and import the transcript
-afterwards. What you paste there goes to whoever runs that app.
+lines and never writes code.
 
 After changing the rubric, the prompt or the model, run `just evals`: it scores
 fictional interviews whose result is known.
+
+## Talking instead of typing
+
+On a Mac with Apple silicon and Python 3.12 or later, run `just voice-setup`
+once. It puts packages and models (3.5 GB) in `.slothprep/voice`; delete that
+folder to remove them. Then choose "Out loud" when you start a mock interview, or
+use the microphone when you rehearse a story.
+
+The interviewer speaks, listens, and goes on when you have finished. Um and uh
+are written down, because they are counted. Your voice is recognised on your Mac,
+is kept in memory only and never leaves it; Claude gets the text, as it does when
+you type. While you practise, the models take a few gigabytes of memory, and they
+are closed after 15 quiet minutes. The microphone switches itself off after three
+minutes without a voice.
+
+To use the voice mode of another app instead, copy a briefing from "Use a voice
+app instead" and import the transcript afterwards. What you paste there goes to
+whoever runs that app.
+
+Speech: [Parakeet](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3)
+(NVIDIA) and [Pocket TTS](https://huggingface.co/mlx-community/pocket-tts)
+(Kyutai), both CC BY 4.0, Silero VAD and Smart Turn, run with
+[mlx-audio](https://github.com/Blaizzy/mlx-audio).
 
 ## Drills
 

@@ -24,6 +24,8 @@ const TellSchema = z.object({
 	mode: ModeSchema,
 	question: z.string().max(1000),
 	text: z.string().min(1).max(50_000),
+	/** Measured while it was said. Null when it was typed. */
+	seconds: z.number().min(0).max(36_000).nullable(),
 });
 export type TellInput = z.infer<typeof TellSchema>;
 

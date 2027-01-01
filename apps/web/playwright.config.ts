@@ -7,6 +7,7 @@ import {
 	type ProjectName,
 	repo,
 	stateDir,
+	voiceLog,
 } from "./e2e/env";
 
 const use: Record<ProjectName, object> = {
@@ -46,6 +47,8 @@ export default defineConfig({
 			SLOTHPREP_ALLOWED_HOSTS: "phone.test",
 			SLOTHPREP_STATE_DIR: stateDir(name),
 			SLOTHPREP_CLAUDE: repo("packages/core/test-support/stub-claude.mjs"),
+			SLOTHPREP_VOICE: repo("packages/core/test-support/stub-voice.mjs"),
+			SLOTHPREP_STUB_VOICE_LOG: voiceLog(name),
 		},
 	})),
 });

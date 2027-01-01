@@ -301,6 +301,23 @@ describe("toSession", () => {
 		expect(back.turns).toHaveLength(2);
 	});
 
+	it("says how the answers were given", async () => {
+		const m = mocks();
+		const given = async (...spoken: boolean[]) => {
+			const { id } = m.start({ ...setup, questions: 3 }, "B", "spoken");
+			for (const s of spoken) {
+				replies = [Q("One?")];
+				await m.next(id);
+				m.answer(id, "My answer.", 30, undefined, s);
+			}
+			return toSession(m.finish(id)).delivery;
+		};
+		expect(await given(true, true)).toBe("spoken");
+		// The microphone failed half way and the rest was typed.
+		expect(await given(true, false)).toBe("mixed");
+		expect(await given(false)).toBe("typed");
+	});
+
 	it("writes what was said in the format core reads", async () => {
 		const m = mocks();
 		const { id } = m.start(setup, "B");

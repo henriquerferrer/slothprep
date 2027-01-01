@@ -49,7 +49,7 @@ export function Result({
 					</ErrorNote>
 				)}
 				<TimeRuler
-					label="As you typed it, spoken"
+					label={told.spoken ? "How long it took" : "As you typed it, spoken"}
 					seconds={told.seconds}
 					limit={told.limit}
 				/>

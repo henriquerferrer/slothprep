@@ -245,6 +245,13 @@ describe("a score", () => {
 		expect(score().dimensions.map((d) => d.id)).toContain("delivery");
 		expect(gradePrompt(told, "").includes('"measured"')).toBe(false);
 		expect(gradePrompt(session, "")).toContain('"measured"');
+		const given = (delivery: string) =>
+			JSON.parse(gradePrompt({ ...session, delivery }, "")).interview.answers;
+		expect(given("typed")).toBe("typed");
+		expect(given("spoken")).toBe("spoken, written down by a program");
+		expect(given("mixed")).toBe(
+			"some typed, some spoken and written down by a program",
+		);
 	});
 
 	it("looks for names to keep quiet in every answer, also of an import", () => {

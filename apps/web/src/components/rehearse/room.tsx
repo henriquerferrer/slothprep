@@ -5,10 +5,12 @@ import {
 	questionAmong,
 	questionFor,
 } from "@slothprep/core/rehearsal-modes";
+import { type Said, secondsWith } from "@slothprep/core/spoken";
 import type { Story } from "@slothprep/core/stories";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { Listening } from "#/components/listening";
 import { TimeRuler } from "#/components/time-ruler";
 import {
 	Button,
@@ -18,15 +20,19 @@ import {
 	inputClass,
 } from "#/components/ui";
 import { announce } from "#/lib/announce";
+import { useMicrophone } from "#/lib/audio/use-microphone";
 import { problemText } from "#/lib/page";
 import { useStored } from "#/lib/stored";
 import { askChallenge, type Told, tellStory } from "#/server/rehearse";
+import { voiceQuery } from "#/server/voice";
 import { Result } from "./result";
 
 interface Kept {
 	/** Names this telling, so sending it twice counts once. */
 	ref: string;
 	text: string;
+	/** What the microphone wrote, before any correction. */
+	said: Said;
 	story: string;
 	challenge: string;
 	told: Told | null;
@@ -73,6 +79,7 @@ export function RehearsalRoom({
 		() => ({
 			ref: crypto.randomUUID(),
 			text: "",
+			said: { text: "", seconds: null },
 			story: story?.id ?? "",
 			challenge: "",
 			told: null,
@@ -95,6 +102,7 @@ export function RehearsalRoom({
 					mode,
 					question,
 					text: k.text.trim(),
+					seconds: secondsWith(k.said, k.text),
 				},
 			}),
 		onSuccess: async (told) => {
@@ -120,7 +128,18 @@ export function RehearsalRoom({
 			: story
 				? questionFor(mode, story, n)
 				: questionAmong(stories, n);
-	const ready = Boolean(kept?.text.trim() && kept.story && question);
+	const { data: voice } = useQuery(voiceQuery);
+	const box = useRef<HTMLTextAreaElement>(null);
+	const mic = useMicrophone({
+		// People pause in the middle of a story, and it has one end.
+		hold: () => true,
+		onSaid: (said) => keep({ text: said.text, said }),
+		onOver: () => box.current?.focus(),
+	});
+	const recording = mic.state !== "off";
+	const seconds = kept && secondsWith(kept.said, kept.text);
+	const ready =
+		!recording && Boolean(kept?.text.trim() && kept.story && question);
 	const send = () => {
 		if (kept && ready && !check.isPending) check.mutate(kept);
 	};
@@ -164,22 +183,59 @@ export function RehearsalRoom({
 				>
 					<Field
 						label="Tell it"
-						hint="Say it out loud first, then type it as you said it."
+						hint={
+							voice?.installed
+								? "Use the microphone, or type it as you would say it."
+								: "Say it out loud first, then type it as you said it."
+						}
 					>
 						<textarea
+							ref={box}
 							rows={10}
 							maxLength={50_000}
 							disabled={!kept}
 							// Not disabled, which would throw focus off it.
-							readOnly={check.isPending}
+							readOnly={check.isPending || recording}
 							value={kept?.text ?? ""}
-							onChange={(e) => keep({ text: e.target.value })}
+							onChange={(e) => {
+								const text = e.target.value;
+								keep({
+									text,
+									...(!text.trim() && { said: { text: "", seconds: null } }),
+								});
+							}}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
 							}}
 							className={`${inputClass} text-lg leading-relaxed disabled:opacity-55`}
 						/>
 					</Field>
+					{mic.state !== "off" && (
+						<Listening state={mic.state} level={mic.level} />
+					)}
+					{mic.problem && <ErrorNote>{mic.problem}</ErrorNote>}
+					{voice?.installed && (
+						<div>
+							{recording ? (
+								<Button disabled={mic.state === "writing"} onClick={mic.stop}>
+									Stop
+								</Button>
+							) : (
+								<Button
+									variant="quiet"
+									disabled={!kept || check.isPending || !question}
+									onClick={() =>
+										mic.start({
+											text: kept?.text ?? "",
+											seconds,
+										})
+									}
+								>
+									Use the microphone
+								</Button>
+							)}
+						</div>
+					)}
 					{!story && (
 						<Field label="Which story is this?">
 							<select
@@ -198,8 +254,10 @@ export function RehearsalRoom({
 						</Field>
 					)}
 					<TimeRuler
-						label="As you typed it, spoken"
-						seconds={speakingSeconds(kept?.text ?? "")}
+						label={
+							seconds !== null ? "How long it took" : "As you typed it, spoken"
+						}
+						seconds={seconds ?? speakingSeconds(kept?.text ?? "")}
 						limit={MODES[mode].seconds}
 					/>
 					{check.error && <ErrorNote>{problemText(check.error)}</ErrorNote>}

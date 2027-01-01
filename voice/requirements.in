@@ -1,0 +1,3 @@
+# voice/setup.sh installs requirements.txt, which is made from this with
+# pip-compile --generate-hashes --strip-extras
+mlx-audio==0.6.13
