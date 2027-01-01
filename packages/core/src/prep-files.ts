@@ -5,4 +5,5 @@ export const NOT_PREP: ReadonlySet<string> = new Set([
 	"question-bank",
 	"retracted-claims",
 	"interview-prep-guide",
+	"confidential-names",
 ]);

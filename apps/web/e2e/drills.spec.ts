@@ -152,8 +152,10 @@ test.describe("the code is never lost", () => {
 		await page.waitForTimeout(3000);
 		await editor.fill("# version two\n");
 		// Leaves before the pause after which the code is saved.
-		await page.getByRole("link", { name: "Drills" }).first().click();
-		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Drills");
+		// On a phone every way to practise shares one tab.
+		const place = info.project.name === "mobile" ? "Practice" : "Drills";
+		await page.getByRole("link", { name: place }).first().click();
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(place);
 		await page.goBack();
 		await expect(editor).toContainText("# version two");
 		await expect(page.getByRole("timer")).toContainText(/0:0[3-9]|0:1/);

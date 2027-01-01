@@ -19,12 +19,12 @@ function repoRoot(): string {
 function open() {
 	const root = repoRoot();
 	const drills = loadDrills(join(root, "drills"));
-	const attempts = openAttempts(
-		env.SLOTHPREP_STATE_DIR ?? join(root, ".slothprep"),
-		drills,
-	);
+	const attempts = openAttempts(stateDir(), drills);
 	return { drills, attempts };
 }
+
+export const stateDir = () =>
+	env.SLOTHPREP_STATE_DIR ?? join(repoRoot(), ".slothprep");
 
 let opened: ReturnType<typeof open> | undefined;
 export const drillRoom = () => {

@@ -25,6 +25,13 @@ The server listens on your machine only and refuses requests from other
 websites. To open it from your phone, set `SLOTHPREP_ALLOWED_HOSTS` in `.env` to
 the name you reach your Mac by, and start the server with `HOST=0.0.0.0`.
 
+## Mock interviews
+
+Needs [Claude Code](https://code.claude.com), signed in: slothprep runs your own
+`claude` command, so it uses your plan and needs no API key. The interviewer
+gets the prep page, your CV and the questions; it cannot use tools or see other
+files. Sessions are saved to `interview-prep/sessions/` in career-ops.
+
 ## Drills
 
 Needs Python 3.10 or later (`SLOTHPREP_PYTHON` picks another one). Your solution

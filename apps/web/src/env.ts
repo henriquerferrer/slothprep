@@ -8,6 +8,9 @@ export const env = createEnv({
 		CAREER_OPS_DIR: z.string().min(1).optional(),
 		// Where drill attempts are kept. Defaults to .slothprep/ in this repo.
 		SLOTHPREP_STATE_DIR: z.string().min(1).optional(),
+		// Claude models: the interviewer has to be quick, the grader careful.
+		SLOTHPREP_INTERVIEWER_MODEL: z.string().min(1).default("sonnet"),
+		SLOTHPREP_GRADER_MODEL: z.string().min(1).default("opus"),
 		SERVER_URL: z.url().optional(),
 	},
 	clientPrefix: "VITE_",
