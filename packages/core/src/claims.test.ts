@@ -22,10 +22,43 @@ describe("claims not to make", () => {
 		"- Cut hosting costs by 40%. Finance measured 12%.",
 		"- Cut hosting costs by 40%. Reason: finance measured 12%",
 		"- Cut hosting costs by 40%, because finance measured 12%",
+		"- Cut hosting costs by 40% since finance measured 12%",
+		"- Cut hosting costs by 40%: finance measured 12%",
+		"- Cut hosting costs by 40%, since finance measured 12%",
+		"- Cut hosting costs by 40%; finance measured 12%",
+		"- Cut hosting costs by 40%, finance measured 12%",
+		"- Cut hosting costs by 40%, actually 12% (finance)",
+		"- Cut hosting costs by 40% (finance measured 12%).",
+		"- Cut hosting costs by 40%—finance measured 12%",
+		"- Cut hosting costs by 40%. **Reason:** finance measured 12%",
+		"- Cut hosting costs by 40%. 12% according to finance",
+		"- Cut hosting costs by 40% → finance measured 12%",
+		"- Cut hosting costs by 40% [finance measured 12%]",
 	])("leaves out a reason on the same line: %s", (line) => {
 		const [claim = ""] = parseRetracted(line);
 		expect(makesClaim("You cut hosting costs by 40%.", claim)).toBe(true);
 		expect(claim).not.toMatch(/finance/i);
+	});
+
+	it.each([
+		"Led the platform team since 2019",
+		"Led the platform team since March 2019",
+		"Was promoted to staff (2019)",
+		"Led the U.S. Payments migration",
+		"Worked with Dr. Smith on the trial",
+		"Reduced latency from 200 – 300 ms to 20 ms",
+		"Reduced latency from 200-300 ms to 20 ms",
+		"Built the on-call rota, the runbooks and the alerts",
+	])("does not take part of a claim for a reason: %s", (claim) => {
+		expect(parseRetracted(`- ${claim}`)).toEqual([claim]);
+	});
+
+	it("ends a claim after a unit, and finds because after a comma", () => {
+		expect(
+			parseRetracted(
+				"- Cut p99 from 2.5 s to 300 ms. It was 900 ms.\n- Ran the migration, since finance asked\n",
+			),
+		).toEqual(["Cut p99 from 2.5 s to 300 ms", "Ran the migration"]);
 	});
 
 	it("keeps a short entry whole, which would match too much without the rest", () => {

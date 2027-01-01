@@ -5,13 +5,35 @@ import { contentLines } from "./text";
 // Things the user decided never to say again. Advice that Claude writes is
 // checked against them in code.
 
-const REASON =
-	/\s+[–—-]+\s+|\s*\((?=[^)]*\)\s*$)|(?<=[.!?])\s+(?=\p{Lu})|[,;:]?\s+(?:because|since|reason:|why:)\s/iu;
+// Where an entry may go on to say why: a dash, an arrow, a colon, a bracket, a
+// new sentence, or a word like because.
+const BREAK =
+	/[,;:]?\s+(?:because|since|reason:|why:)\s|\s*(?:[–—]|→|->|=>)\s*|\s+-+\s+|[:;]\s+|,\s+|\s*[([]|[.!?][)"”*_]*\s+/giu;
+const ABBREVIATION =
+	/(?:^|\s)(?:M[rs]|Mrs|Dr|Prof|St|No|Inc|Ltd|vs|etc|approx|(?:\p{L}\.)*\p{L})\.$/u;
+const TIME =
+	/^(?:(?:early|late|the|q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\s+)*\d/iu;
+
 /** An entry up to where it goes on to say why. */
 function withoutReason(entry: string): string {
-	const claim = entry.slice(0, REASON.exec(entry)?.index).trim();
-	// One word on its own would forbid far more than was meant.
-	return content(claim).length > 1 ? claim : entry;
+	for (const m of entry.matchAll(BREAK)) {
+		const claim = entry.slice(0, m.index).trim();
+		const mark = m[0].trim();
+		const rest = entry.slice(m.index + m[0].length);
+		// One word on its own would forbid far more than was meant.
+		if (content(claim).length < 2) continue;
+		// "200 – 300 ms"
+		if (/^[–—-]/.test(mark) && /\d$/.test(claim) && /^\d/.test(rest)) continue;
+		// A list, unless what comes before it is already a full result.
+		if (mark === "," && !/\d/.test(claim)) continue;
+		// "(2019)" and "(Lumen Parcel) in Porto" belong to the claim.
+		if (/^[([]/.test(mark) && !/^[^)\]]*\p{L}[^)\]]*[)\]][.!]?$/u.test(rest))
+			continue;
+		if (/^[.!?]/.test(mark) && ABBREVIATION.test(`${claim}.`)) continue;
+		if (/since$/i.test(mark) && TIME.test(rest)) continue;
+		return claim;
+	}
+	return entry;
 }
 
 /** The claims in career-ops' retracted-claims.md, without the reasons. */
@@ -63,6 +85,12 @@ const NOT_ONLY = /\b(?:not|n['’]t)\s+(?:only|just)\b/i;
 const ME = /\b(?:i|me|my|we|our)\b/i;
 const OTHERS =
 	/\b(?:someone|somebody|another|others?|they|he|she|colleagues?|team|predecessor)\b/i;
+
+/** Whether two texts are about the same thing, by any word but a number. */
+export function related(a: string, b: string): boolean {
+	const words = new Set(content(a).filter((w) => !/\d/.test(w)));
+	return content(b).some((w) => words.has(w));
+}
 
 /**
  * Whether someone makes a claim about themselves in what they say. Unlike

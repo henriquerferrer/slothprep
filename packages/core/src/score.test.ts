@@ -313,7 +313,7 @@ describe("grading", () => {
 describe("what comes back", () => {
 	const entry = (id: string, s: Score, source = "mock" as const) => ({
 		id,
-		session: { ...session, source, date: `2099-02-0${id}` },
+		session: { ...session, source, date: `2099-02-0${id}`, questions: 3 },
 		score: { ...s, session: id },
 	});
 
@@ -414,7 +414,29 @@ describe("what comes back", () => {
 		expect(mockOf(score(), 3)).toEqual(["good"]);
 		// Practising one question again says nothing about a whole interview.
 		expect(mockOf(score(), 1)).toBeUndefined();
+		expect(mockOf(score(), 2)).toBeUndefined();
+		// From before the number was written down, or from another program, which
+		// does not say what was a follow-up.
+		expect(mockOf(score())).toBeUndefined();
+		const turns = Array.from({ length: 5 }, () => session.turns).flat();
+		const e = entry("3", score());
+		const long = { ...e.session, questions: undefined, turns };
+		expect(
+			countScores(emptyProgress(), [{ ...e, session: long }]).items[
+				"mock:halcyon-health"
+			],
+		).toBeDefined();
 		expect(mockOf(score({ confidence: "low" }), 3)).toEqual(["hard"]);
+	});
+
+	it("counts again what an older version counted differently", () => {
+		const e = entry("3", score({ confidence: "low" }));
+		const p = countScores(emptyProgress(), [e]);
+		const old = structuredClone(p);
+		const [result] = old.items["mock:halcyon-health"]?.history ?? [];
+		if (!result) throw new Error("no result");
+		result.rating = "good";
+		expect(countScores(old, [e])).toEqual(p);
 	});
 
 	it("dates an old session by the day it was held, not the day of its score", () => {

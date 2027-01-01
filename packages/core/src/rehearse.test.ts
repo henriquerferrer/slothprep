@@ -134,6 +134,45 @@ describe("story rehearsal", () => {
 		expect(rateTelling(t)).toBe("easy");
 	});
 
+	it.each([
+		["I cut hosting costs by 40%.", "Cut hosting costs"],
+		["Hosting costs fell 40%.", "Cut hosting costs by 40%"],
+	])(
+		"never asks for a number that belongs to such a claim: %s",
+		(result, claim) => {
+			const t = tellingOf(
+				{ ...story, result: `${result} Nobody was paged in 3 months.` },
+				{ mode: "recall", question: "", text: "It got cheaper.", seconds: 60 },
+				{
+					...verdict,
+					missing: [
+						"40% lower hosting costs",
+						"The 40% cost reduction",
+						"The 3 months",
+					],
+					changed: [{ said: "It got cheaper", story: "Costs fell 40%" }],
+					next: "Say the 40% saving.",
+				},
+				[claim],
+			);
+			expect(t.numbers).toEqual(["3"]);
+			expect(t.missing).toEqual(["The 3 months"]);
+			expect(t.changed).toEqual([]);
+			expect(t.next).toBe("");
+		},
+	);
+
+	it("still asks for the same number where it is about something else", () => {
+		const t = tellingOf(
+			{ ...story, result: "Loss fell by 40%." },
+			{ mode: "recall", question: "", text: "It fell.", seconds: 60 },
+			{ ...verdict, missing: ["The 40%"] },
+			["Cut hosting costs by 40%"],
+		);
+		expect(t.numbers).toEqual(["40%"]);
+		expect(t.missing).toEqual(["The 40%"]);
+	});
+
 	it("warns about a claim from the list of retracted ones", () => {
 		const t = tellingOf(
 			story,

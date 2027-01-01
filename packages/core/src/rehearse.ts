@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { claimedIn, makesClaim } from "./claims";
+import { claimedIn, makesClaim, related } from "./claims";
 import { askJson } from "./claude";
 import { countWords, speakingSeconds } from "./measure";
 import { type Amount, numbersIn } from "./numbers";
@@ -44,6 +44,21 @@ export interface Telling extends Verdict {
 	withheld: number;
 }
 
+const same = (a: Amount, b: Amount) => a.value === b.value && a.unit === b.unit;
+
+/** Numbers of a story's result that only stand for a claim taken back. */
+function bannedNumbers(result: string, claim: string): Amount[] {
+	const own = numbersIn(claim);
+	return result.split(/(?<=[.!?])\s+|\n+/).flatMap((sentence) => {
+		const here = numbersIn(sentence);
+		// "Cut hosting costs" was taken back, so by how much was too.
+		if (own.length === 0) return makesClaim(sentence, claim) ? here : [];
+		return related(sentence, claim)
+			? here.filter((n) => own.some((o) => same(n, o)))
+			: [];
+	});
+}
+
 /** Numbers in the story's result that a telling leaves out. */
 export function missingNumbers(
 	story: Story,
@@ -55,7 +70,7 @@ export function missingNumbers(
 	const missing = numbersIn(story.result)
 		// Words like "one of them" are not results.
 		.filter((n) => /\d/.test(n.raw))
-		.filter((n) => !said.some((s) => s.value === n.value && s.unit === n.unit));
+		.filter((n) => !said.some((s) => same(s, n)));
 	return [...new Set(missing.map((n) => n.raw))];
 }
 
@@ -68,14 +83,14 @@ export function tellingOf(
 	const claims = [...new Set([...retracted, ...story.doNotClaim])];
 	// The story can still contain a claim that was taken back later.
 	let withheld = 0;
+	const banned = claims.flatMap((c) => bannedNumbers(story.result, c));
 	const allowed = (line: string) => {
-		const ok = !claims.some((c) => makesClaim(line, c));
+		const ok =
+			!claims.some((c) => makesClaim(line, c)) &&
+			!numbersIn(line).some((n) => banned.some((b) => same(n, b)));
 		if (!ok) withheld++;
 		return ok;
 	};
-	const banned = claims
-		.filter((c) => makesClaim(story.result, c))
-		.flatMap(numbersIn);
 	return {
 		...verdict,
 		kept: verdict.kept.filter(allowed),

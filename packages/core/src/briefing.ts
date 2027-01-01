@@ -1,3 +1,4 @@
+import { withoutContact, withoutContactDetails } from "./contact";
 import { mentions } from "./names";
 import type { Round } from "./sessions";
 import { contentLines, singleLine } from "./text";
@@ -29,67 +30,6 @@ export function interviewerBriefing(ws: Workspace, slug: string | null) {
 	]
 		.filter((p) => p !== null)
 		.join("\n\n");
-}
-
-const CONTACT = [
-	/(?:mailto:)?[\w.+-]+\s*(?:@|[[(]\s*at\s*[\])])\s*[\w-]+(?:\s*(?:\.|[[(]\s*dot\s*[\])])\s*[\w-]+)*/gi,
-	/(?:https?:\/\/|www\.)\S+/gi,
-	// An address without https: with a path, or with a common ending.
-	/(?<![\w@])(?:[a-z0-9-]+\.)+[a-z]{2,}\/\S*/gi,
-	/(?<![\w@])(?:[a-z0-9-]+\.)+(?:com|org|dev|me|app|co|pt|de|uk|eu|es|fr)\b/gi,
-	/\+\d[\d\s().-]{6,}\d/g,
-	/(?<![\w-])\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])/g,
-	/(?<![\w-])0\d{2,4}[ /-]?\d{5,8}(?![\w-])/g,
-];
-/** Groups of digits as phone numbers are written, in most countries. */
-const DIGITS =
-	/(?<![\w.,-])\(?\d{2,5}\)?(?:[ .-]{1,2}\d{2,5}){1,5}(?![\w-]|[.,]\d)/g;
-const withoutPhone = (found: string) => {
-	const groups = found.match(/\d+/g) ?? [];
-	const digits = groups.join("").length;
-	const size = groups.slice(1).every((g) => g === "000");
-	const years = groups.every((g) => /^(?:19|20)\d\d$/.test(g));
-	return digits < 9 || digits > 15 || size || years ? found : "";
-};
-const withoutContact = (line: string) =>
-	CONTACT.reduce(
-		(l, c) => l.replace(c, ""),
-		line.replace(/\u00a0/g, " "),
-	).replace(DIGITS, withoutPhone);
-
-const HEADING = /^(#{1,6})\s+(.+?)[\s#]*$/;
-const BOLD_LINE = /^\s*(?:\*\*|__)([^*_]+?):?(?:\*\*|__):?\s*$/;
-const ABOUT_CONTACT =
-	/^(?:contacts?|address|(?:contact|personal) (?:details|info|information|data)|how to reach me|reach me|links)\W*$/i;
-
-/** Without the sections that say how to reach the owner of a CV. */
-function withoutContactSection(cv: string): string {
-	let skipped = 0;
-	return cv
-		.split("\n")
-		.filter((line) => {
-			const heading = HEADING.exec(line);
-			const title = heading?.[2] ?? BOLD_LINE.exec(line)?.[1];
-			if (!title) return skipped === 0;
-			// A bold line ranks below every heading.
-			const rank = heading?.[1]?.length ?? 7;
-			if (skipped === 0 || rank <= skipped) {
-				skipped = ABOUT_CONTACT.test(title.replace(/[*_]/g, "")) ? rank : 0;
-			}
-			return skipped === 0;
-		})
-		.join("\n");
-}
-
-/** The lines above the first section of a CV are how to reach its owner. */
-function withoutHeader(cv: string): string {
-	const lines = cv.split("\n");
-	const first = lines.findIndex((l) => /^##\s/.test(l));
-	return lines
-		.filter(
-			(l, i) => i >= first || !(/\d|[|·•]/.test(l) || withoutContact(l) !== l),
-		)
-		.join("\n");
 }
 
 /**
@@ -148,7 +88,7 @@ export function voiceBriefing(
 			),
 			1_200,
 		),
-		part("My CV", clean(cv && withoutHeader(withoutContactSection(cv))), 2_800),
+		part("My CV", clean(cv && withoutContactDetails(cv)), 2_800),
 	]
 		.filter((p) => p !== null)
 		.join("\n\n");

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { askJson } from "./claude";
 import { localDate } from "./dates";
@@ -333,8 +334,12 @@ export async function gradeSession(
 	});
 }
 
-/** Questions that make a mock interview a whole one. */
-const WHOLE = 3;
+/**
+ * Three questions make a mock interview a whole one. Where nobody wrote down
+ * what was a follow-up, it takes more answers to be sure.
+ */
+const isWhole = ({ questions, turns }: Session) =>
+	questions === undefined ? turns.length >= 5 : questions >= 3;
 const BY_LEVEL = ["again", "hard", "good", "easy"] as const;
 
 const results = (p: Progress) =>
@@ -356,17 +361,6 @@ export function countScores(
 			a.session.date.localeCompare(b.session.date) ||
 			a.score.at.localeCompare(b.score.at),
 	);
-	const upToDate =
-		inOrder.every(({ id, score }) =>
-			results(progress).some((r) => r.ref === id && r.scoredAt === score.at),
-		) &&
-		results(progress).every(
-			(r) =>
-				!r.scoredAt ||
-				unreadable.has(r.ref) ||
-				inOrder.some(({ id }) => id === r.ref),
-		);
-	if (upToDate) return progress;
 	// Each one depends on those before it, so all are counted again in order.
 	let p = results(progress)
 		.filter((r) => r.scoredAt && !unreadable.has(r.ref))
@@ -390,7 +384,7 @@ export function countScores(
 			scoredAt: score.at,
 		});
 		// One question practised again is not an interview.
-		if (session.source === "mock" && (session.questions ?? WHOLE) >= WHOLE) {
+		if (session.source === "mock" && isWhole(session)) {
 			p = record(
 				p,
 				{
@@ -417,5 +411,6 @@ export function countScores(
 			);
 		}
 	}
-	return p;
+	// The same object, so nothing is written when nothing changed.
+	return isDeepStrictEqual(p, progress) ? progress : p;
 }
