@@ -1,0 +1,131 @@
+import { DraftStampSchema } from "@slothprep/core/draft-stamp";
+import { queryOptions } from "@tanstack/react-query";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+const Id = z.object({ id: z.string().min(1).max(200) });
+const Code = Id.extend({
+	files: z.record(z.string().max(200), z.string().max(200_000)),
+	stamp: DraftStampSchema,
+});
+
+const getDrills = createServerFn({ method: "GET" }).handler(async () => {
+	const { drillRoom } = await import("./drills.server");
+	const { drills, attempts } = drillRoom();
+	const all = attempts.list();
+	return drills.map((d) => {
+		const mine = all.filter((a) => a.drillId === d.id);
+		return {
+			id: d.id,
+			title: d.title,
+			summary: d.summary,
+			minutes: d.minutes,
+			levels: d.levels.length,
+			attempts: mine.length,
+			best: Math.max(0, ...mine.map((a) => a.passed.length)),
+			last: mine[0]?.startedAt ?? null,
+			open: attempts.current(d.id, mine) !== null,
+		};
+	});
+});
+
+const getDrill = createServerFn({ method: "GET" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { drillRoom } = await import("./drills.server");
+		const { drills, attempts } = drillRoom();
+		const drill = drills.find((d) => d.id === data.id);
+		if (!drill) return null;
+		return {
+			id: drill.id,
+			title: drill.title,
+			summary: drill.summary,
+			minutes: drill.minutes,
+			levels: drill.levels.map(({ title, minutes }) => ({ title, minutes })),
+			attempts: attempts.list().filter((a) => a.drillId === drill.id),
+			open: attempts.current(drill.id)?.id ?? null,
+		};
+	});
+
+const getAttempt = createServerFn({ method: "GET" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { drillRoom } = await import("./drills.server");
+		const { publicDrill, sourceFiles } = await import("@slothprep/core/drills");
+		const { join } = await import("node:path");
+		const { drills, attempts } = drillRoom();
+		const attempt = attempts.get(data.id);
+		const drill = drills.find((d) => d.id === attempt?.drillId);
+		if (!attempt || !drill) return null;
+		return {
+			attempt,
+			drill: publicDrill(drill, attempt.level),
+			files: attempts.files(attempt.id),
+			// The solution is only sent once there is nothing left to solve.
+			reference: attempt.finishedAt
+				? sourceFiles(join(drill.dir, "reference"))
+				: null,
+			now: new Date().toISOString(),
+		};
+	});
+
+const getRun = createServerFn({ method: "GET" })
+	.validator(Id.extend({ n: z.number().int().positive() }))
+	.handler(async ({ data }) => {
+		const { drillRoom } = await import("./drills.server");
+		return drillRoom().attempts.snapshot(data.id, data.n);
+	});
+
+export const startDrill = createServerFn({ method: "POST" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { drillRoom } = await import("./drills.server");
+		return drillRoom().attempts.start(data.id).id;
+	});
+
+/** `refusal` says why the code was not taken. Any other failure can be retried. */
+export const saveDraft = createServerFn({ method: "POST" })
+	.validator(Code)
+	.handler(async ({ data }) => {
+		const { drillRoom, refusalOf } = await import("./drills.server");
+		try {
+			drillRoom().attempts.save(data.id, data.files, data.stamp);
+			return { refusal: null };
+		} catch (e) {
+			return { refusal: refusalOf(e) };
+		}
+	});
+
+export const runTests = createServerFn({ method: "POST" })
+	.validator(Code)
+	.handler(async ({ data }) => {
+		const { drillRoom, refusalOf } = await import("./drills.server");
+		try {
+			const { attempts } = drillRoom();
+			const { results } = await attempts.run(data.id, data.files, data.stamp);
+			return { refusal: null, results };
+		} catch (e) {
+			return { refusal: refusalOf(e), results: null };
+		}
+	});
+
+export const stopAttempt = createServerFn({ method: "POST" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { drillRoom } = await import("./drills.server");
+		drillRoom().attempts.finish(data.id);
+	});
+
+const drills = <T>(key: readonly unknown[], queryFn: () => Promise<T>) =>
+	queryOptions({ queryKey: ["drills", ...key], queryFn, staleTime: 0 });
+
+export const drillsQuery = drills(["all"], () => getDrills());
+export const drillQuery = (id: string) =>
+	drills(["one", id], () => getDrill({ data: { id } }));
+export const attemptQuery = (id: string) =>
+	drills(["attempt", id], () => getAttempt({ data: { id } }));
+export const runQuery = (id: string, n: number) =>
+	queryOptions({
+		...drills(["run", id, n], () => getRun({ data: { id, n } })),
+		staleTime: Number.POSITIVE_INFINITY,
+	});

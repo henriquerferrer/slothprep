@@ -25,6 +25,15 @@ The server listens on your machine only and refuses requests from other
 websites. To open it from your phone, set `SLOTHPREP_ALLOWED_HOSTS` in `.env` to
 the name you reach your Mac by, and start the server with `HOST=0.0.0.0`.
 
+## Drills
+
+Needs Python 3.10 or later (`SLOTHPREP_PYTHON` picks another one). Your solution
+runs as an ordinary program on your machine, with a time limit but no sandbox.
+Attempts and the code at every test run are kept in `.slothprep/`.
+
+To add a drill, copy a folder in `drills/`, write `cases.py` and a reference
+solution, then run `python3 drills/generate.py`.
+
 ## License
 
 MIT. Not affiliated with career-ops.

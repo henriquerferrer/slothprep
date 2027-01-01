@@ -1,10 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpenText, Building2, History, Sun } from "lucide-react";
+import { BookOpenText, Building2, History, Sun, Timer } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useAnnouncement } from "#/lib/announce";
 
 const NAV = [
 	{ to: "/", label: "Today", icon: Sun },
+	{ to: "/drills", label: "Drills", icon: Timer },
 	{ to: "/stories", label: "Stories", icon: BookOpenText },
 	{ to: "/companies", label: "Companies", icon: Building2 },
 	{ to: "/history", label: "History", icon: History },
@@ -63,7 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 			</header>
 			<main
 				id="main"
-				className="mx-auto w-full min-w-0 max-w-5xl px-4 pb-28 md:px-10 md:pb-16"
+				className="mx-auto w-full min-w-0 max-w-5xl px-4 pb-28 has-data-wide:max-w-none md:px-10 md:pb-16 lg:has-data-wide:pb-0"
 			>
 				{children}
 			</main>

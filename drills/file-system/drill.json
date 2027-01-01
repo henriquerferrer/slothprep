@@ -1,0 +1,11 @@
+{
+	"title": "In-memory file system",
+	"summary": "Folders and files, then moving and copying, then search, then owners with a quota.",
+	"minutes": 60,
+	"levels": [
+		{ "title": "Folders and files", "minutes": 15 },
+		{ "title": "Move, copy, remove", "minutes": 15 },
+		{ "title": "Find", "minutes": 12 },
+		{ "title": "Owners and quotas", "minutes": 18 }
+	]
+}

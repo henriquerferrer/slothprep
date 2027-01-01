@@ -41,6 +41,9 @@ export function localDate(now: Date): string {
 	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** The local calendar day of a moment, such as when an attempt started. */
+export const localDay = (moment: string) => localDate(new Date(moment));
+
 export function clock(seconds: number): string {
 	const s = Math.max(0, Math.round(seconds));
 	const h = Math.floor(s / 3600);

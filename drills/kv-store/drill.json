@@ -1,0 +1,11 @@
+{
+	"title": "Key-value store",
+	"summary": "Set and get, then values at a time, then expiry, then backups.",
+	"minutes": 90,
+	"levels": [
+		{ "title": "Set, get, delete", "minutes": 10 },
+		{ "title": "Values at a time", "minutes": 20 },
+		{ "title": "Expiry", "minutes": 25 },
+		{ "title": "Backup and restore", "minutes": 35 }
+	]
+}

@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repo = (p: string) =>
+export const repo = (p: string) =>
 	fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 
 export const FIXTURE = repo("fixtures/career-ops");
@@ -18,5 +18,6 @@ export type ProjectName = keyof typeof PROJECTS;
 
 export const dataDir = (project: string) =>
 	join(tmpdir(), "slothprep-e2e", project);
+export const stateDir = (project: string) => join(dataDir(project), "state");
 export const careerOpsDir = (project: string) =>
 	join(dataDir(project), "career-ops");
