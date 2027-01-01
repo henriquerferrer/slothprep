@@ -107,6 +107,26 @@ export function parseProgress(text: string): Progress {
 const lower = (r: RatingName): RatingName =>
 	RATINGS[Math.max(0, RATINGS.indexOf(r) - 1)] ?? "again";
 
+/**
+ * Whether the story or deck was deleted since. `null` stands for files that
+ * cannot be read right now.
+ */
+export function isGone(
+	item: Pick<Item, "kind"> & { key: string },
+	there: {
+		stories: readonly string[] | null;
+		decks: readonly string[] | null;
+	},
+): boolean {
+	const ids =
+		item.kind === "story"
+			? there.stories
+			: item.kind === "talk"
+				? there.decks
+				: null;
+	return ids !== null && !ids.includes(item.key.slice(item.kind.length + 1));
+}
+
 /** A finished attempt in numbers. `missed` counts levels not passed. */
 export function attemptResult(
 	attempt: Attempt,

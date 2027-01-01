@@ -91,7 +91,8 @@ const EMPTY = new Set(
 );
 /** Enough of a word to match designed with design, and led with led. */
 const stem = (word: string) => (word.length > 5 ? word.slice(0, 5) : word);
-const content = (text: string) =>
+/** The words that carry meaning, cut to compare. */
+export const content = (text: string) =>
 	wordsOf(withPlainNumbers(text).toLowerCase())
 		.filter((w) => !EMPTY.has(w))
 		.map((w) => (/\d/.test(w) ? w : stem(w)));

@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { parseSession } from "@slothprep/core/sessions";
-import { careerOpsDir, voiceLog } from "./env";
+import { careerOpsDir, stateDir, voiceLog } from "./env";
 
+// Every test that uses the microphone is in this file, because there is only one
+// and these run one after the other.
 // The speech program is packages/core/test-support/stub-voice.mjs, which hears
 // the same sentence whatever it is sent. The browser has a made-up microphone.
 
@@ -525,4 +527,56 @@ test("a microphone that sends nothing is not listened to for ever", async ({
 		{ timeout: 15_000 },
 	);
 	await expect(answer(page)).toBeEditable();
+});
+
+test("a spoken talk knows what was said to which slide", async ({
+	page,
+}, info) => {
+	await page.goto("/present/moving-parcels-without-losing-any");
+	const choose = (group: string, count: string) =>
+		page
+			.getByRole("group", { name: group })
+			.getByLabel(count, { exact: true })
+			.check();
+	await choose("Questions in the middle of it", "One");
+	await choose("Questions at the end", "None");
+	await page.getByRole("button", { name: "Go to the first slide" }).click();
+	await page.getByRole("button", { name: "Start talking" }).click();
+	await expect(listening(page)).toBeVisible();
+	await page.waitForTimeout(2500);
+	for (const title of ["The problem", "What I built"]) {
+		await page.keyboard.press("PageDown");
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+	}
+	await page.keyboard.press("PageDown");
+	// The microphone stops for the question and then takes the answer.
+	await expect(page.getByRole("heading", { level: 1 })).toContainText(
+		"On “What I built”",
+	);
+	await expect(page.getByLabel("Your answer")).toHaveValue(/I led it\.$/);
+	await page.getByRole("button", { name: "Go on with the talk" }).click();
+	await expect(listening(page)).toBeVisible();
+	await page.waitForTimeout(1500);
+	await page.keyboard.press("PageDown");
+	await page.getByRole("button", { name: "End the talk" }).click();
+
+	await expect(page).toHaveURL(/\/present\/report\//);
+	await expect(page.getByText("words a minute")).toBeVisible();
+	const id = page.url().split("/").at(-1);
+	const { parts } = JSON.parse(
+		readFileSync(
+			join(stateDir(info.project.name), "talks", `${id}.json`),
+			"utf8",
+		),
+	);
+	const talk = parts.filter((p: { question: string }) => !p.question);
+	expect(talk[0]).toMatchObject({ slide: 0 });
+	expect(talk[0].text).toMatch(/^Um, I think/);
+	expect(talk[0].seconds).toBeGreaterThan(1.5);
+	expect(new Set(talk.map((p: { slide: number }) => p.slide))).toEqual(
+		new Set([0, 1, 2, 3, 4]),
+	);
+	expect(
+		parts.find((p: { question: string }) => p.question).seconds,
+	).toBeGreaterThan(0);
 });

@@ -6,6 +6,7 @@ import {
 	countAttempts,
 	dueItems,
 	emptyProgress,
+	isGone,
 	parseProgress,
 	problemKey,
 	rateDrill,
@@ -315,4 +316,17 @@ describe("dueItems", () => {
 			"drill:b",
 		]);
 	});
+});
+
+it("knows when what was practised is not there any more", () => {
+	const there = { stories: ["a"], decks: ["d"] };
+	expect(isGone({ key: "story:a", kind: "story" }, there)).toBe(false);
+	expect(isGone({ key: "story:b", kind: "story" }, there)).toBe(true);
+	expect(isGone({ key: "talk:d", kind: "talk" }, there)).toBe(false);
+	expect(isGone({ key: "talk:e", kind: "talk" }, there)).toBe(true);
+	expect(isGone({ key: "drill:x", kind: "drill" }, there)).toBe(false);
+	// When they cannot be read, nobody knows.
+	expect(
+		isGone({ key: "talk:e", kind: "talk" }, { ...there, decks: null }),
+	).toBe(false);
 });
