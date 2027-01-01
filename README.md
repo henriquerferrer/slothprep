@@ -19,6 +19,12 @@ cp .env.example .env   # set CAREER_OPS_DIR to your career-ops checkout
 pnpm dev               # http://localhost:3100
 ```
 
+To run the built app instead: `pnpm build && pnpm --filter @slothprep/web start`.
+
+The server listens on your machine only and refuses requests from other
+websites. To open it from your phone, set `SLOTHPREP_ALLOWED_HOSTS` in `.env` to
+the name you reach your Mac by, and start the server with `HOST=0.0.0.0`.
+
 ## License
 
 MIT. Not affiliated with career-ops.

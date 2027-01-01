@@ -1,76 +1,52 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
+@plugin "@tailwindcss/typography";
 
-@custom-variant dark (&:is(.dark *));
-
-/* Mobile-first: base styles target phones; use sm:/md: to scale up. */
+/* Colours carry meaning: canopy is an action, amber is due or running out,
+   clay is a gap. See docs/ui/surface-contract.md. */
 :root {
-	--radius: 0.875rem;
-	--background: oklch(0.985 0.008 95);
-	--foreground: oklch(0.22 0.02 160);
-	--card: oklch(1 0 0);
-	--card-foreground: var(--foreground);
-	--popover: var(--card);
-	--popover-foreground: var(--foreground);
-	--primary: oklch(0.45 0.09 160);
-	--primary-foreground: oklch(0.98 0.01 95);
-	--secondary: oklch(0.95 0.015 95);
-	--secondary-foreground: var(--foreground);
-	--muted: oklch(0.95 0.012 95);
-	--muted-foreground: oklch(0.48 0.02 160);
-	--accent: oklch(0.93 0.04 150);
-	--accent-foreground: var(--foreground);
-	--destructive: oklch(0.58 0.22 27);
-	--border: oklch(0.9 0.012 95);
-	--input: var(--border);
-	--ring: var(--primary);
-}
-
-.dark,
-:root:not(.light) {
-	@media (prefers-color-scheme: dark) {
-		--background: oklch(0.17 0.012 160);
-		--foreground: oklch(0.95 0.01 95);
-		--card: oklch(0.21 0.014 160);
-		--muted: oklch(0.24 0.014 160);
-		--muted-foreground: oklch(0.72 0.02 150);
-		--secondary: var(--muted);
-		--accent: oklch(0.3 0.04 160);
-		--primary: oklch(0.72 0.11 160);
-		--primary-foreground: oklch(0.17 0.012 160);
-		--border: oklch(0.3 0.014 160);
-	}
+	color-scheme: light dark;
+	--background: light-dark(oklch(0.955 0.012 155), oklch(0.19 0.02 165));
+	--foreground: light-dark(oklch(0.25 0.035 160), oklch(0.94 0.012 150));
+	--surface: light-dark(oklch(0.995 0.003 155), oklch(0.235 0.022 165));
+	--sunken: light-dark(oklch(0.925 0.018 155), oklch(0.16 0.018 165));
+	--muted-foreground: light-dark(oklch(0.46 0.03 160), oklch(0.75 0.022 155));
+	--border: light-dark(oklch(0.86 0.022 155), oklch(0.35 0.025 162));
+	--control: light-dark(oklch(0.6 0.03 158), oklch(0.58 0.03 160));
+	--canopy: light-dark(oklch(0.42 0.085 160), oklch(0.78 0.11 155));
+	--canopy-foreground: light-dark(oklch(0.985 0.01 155), oklch(0.19 0.03 165));
+	--lichen: light-dark(oklch(0.89 0.05 145), oklch(0.33 0.05 158));
+	--amber: light-dark(oklch(0.52 0.115 70), oklch(0.82 0.14 80));
+	--amber-soft: light-dark(oklch(0.93 0.07 88), oklch(0.34 0.06 75));
+	--clay: light-dark(oklch(0.49 0.14 33), oklch(0.77 0.12 35));
+	--clay-soft: light-dark(oklch(0.93 0.035 35), oklch(0.32 0.06 32));
 }
 
 @theme inline {
-	--font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-	--radius-sm: calc(var(--radius) - 4px);
-	--radius-md: calc(var(--radius) - 2px);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) + 4px);
+	--font-sans:
+		"Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
-	--color-card: var(--card);
-	--color-card-foreground: var(--card-foreground);
-	--color-popover: var(--popover);
-	--color-popover-foreground: var(--popover-foreground);
-	--color-primary: var(--primary);
-	--color-primary-foreground: var(--primary-foreground);
-	--color-secondary: var(--secondary);
-	--color-secondary-foreground: var(--secondary-foreground);
-	--color-muted: var(--muted);
+	--color-surface: var(--surface);
+	--color-sunken: var(--sunken);
 	--color-muted-foreground: var(--muted-foreground);
-	--color-accent: var(--accent);
-	--color-accent-foreground: var(--accent-foreground);
-	--color-destructive: var(--destructive);
 	--color-border: var(--border);
-	--color-input: var(--input);
-	--color-ring: var(--ring);
+	--color-control: var(--control);
+	--color-canopy: var(--canopy);
+	--color-canopy-foreground: var(--canopy-foreground);
+	--color-lichen: var(--lichen);
+	--color-amber: var(--amber);
+	--color-amber-soft: var(--amber-soft);
+	--color-clay: var(--clay);
+	--color-clay-soft: var(--clay-soft);
 }
 
 @layer base {
 	* {
-		@apply border-border outline-ring/50;
+		@apply border-border;
 	}
 	html {
 		-webkit-text-size-adjust: 100%;
@@ -78,6 +54,28 @@
 	}
 	body {
 		@apply bg-background text-foreground antialiased;
-		padding-bottom: env(safe-area-inset-bottom);
 	}
+	:focus-visible {
+		outline: 3px solid var(--canopy);
+		outline-offset: 2px;
+	}
+	h1,
+	h2,
+	h3 {
+		text-wrap: balance;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			/* biome-ignore lint/complexity/noImportantStyles: must beat every animation */
+			animation-duration: 0.01ms !important;
+			/* biome-ignore lint/complexity/noImportantStyles: must beat every animation */
+			transition-duration: 0.01ms !important;
+		}
+	}
+}
+
+@utility tabular {
+	font-variant-numeric: tabular-nums;
 }
