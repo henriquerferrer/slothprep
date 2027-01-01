@@ -6,15 +6,10 @@ import {
 	Outlet,
 	Scripts,
 } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
 import { AppShell } from "#/components/app-shell";
 import { Empty, PageHeader } from "#/components/ui";
 import { careerOpsStatusQuery } from "#/server/career-ops";
 import appCss from "../styles.css?url";
-
-const Devtools = import.meta.env.DEV
-	? lazy(() => import("../integrations/devtools"))
-	: () => null;
 
 interface RouterContext {
 	queryClient: QueryClient;
@@ -103,9 +98,6 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 			</head>
 			<body>
 				{children}
-				<Suspense>
-					<Devtools />
-				</Suspense>
 				<Scripts />
 			</body>
 		</html>

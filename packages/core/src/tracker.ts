@@ -49,16 +49,34 @@ export type Interview = z.infer<typeof InterviewSchema>;
 const CLOSED =
 	/^\W*(?:done|completed?|cancell?ed|reject(?:ed)?|declined|withdrawn|discarded|closed|ghosted|passed|failed|no[- ]show)\b/i;
 
+/** "2027-03-04 at 3:00 PM" as 2027-03-04T15:00, or only the day, or null. */
+function momentOf(when: string): string | null {
+	const day = /\d{4}-\d{2}-\d{2}/.exec(when);
+	if (!day || Number.isNaN(Date.parse(day[0]))) return null;
+	const time =
+		/^(?:T|[\s,]+(?:at\s+)?)(\d{1,2})(?::(\d{2}))?(?::\d{2})?(?:\s*([ap])\.?m\b)?(.*)/is.exec(
+			when.slice(day.index + day[0].length),
+		);
+	if (!time || (!time[2] && !time[3])) return day[0];
+	const [, hours, minutes = "00", half, rest = ""] = time;
+	// "3:00-4:00 PM" does not say whether the first time is in the morning.
+	if (!half && /^\s*(?:[-–—]|to\b).*\d\s*[ap]\.?m\b/i.test(rest)) return day[0];
+	if (half && !/^(?:0?[1-9]|1[0-2])$/.test(hours ?? "")) return day[0];
+	const hour = half
+		? (Number(hours) % 12) + (half.toLowerCase() === "p" ? 12 : 0)
+		: Number(hours);
+	const at = `${day[0]}T${String(hour).padStart(2, "0")}:${minutes}`;
+	return Number.isNaN(Date.parse(at)) ? day[0] : at;
+}
+
 export function parseActiveInterviews(text: string): Interview[] {
 	return firstTable(contentLines(text)).flatMap((r) => {
 		const when = r["date/time"] ?? r.date ?? "";
-		const m = /(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(when);
-		const at = m ? (m[2] ? `${m[1]}T${m[2]}` : (m[1] ?? null)) : null;
 		const row = InterviewSchema.safeParse({
 			company: r.company ?? "",
 			role: r.role ?? "",
 			round: r.round ?? "",
-			at: at && !Number.isNaN(Date.parse(at)) ? at : null,
+			at: momentOf(when),
 			when,
 			status: r.status ?? "",
 			open: !CLOSED.test(r.status ?? ""),

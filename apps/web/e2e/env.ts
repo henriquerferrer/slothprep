@@ -12,6 +12,7 @@ export const FIXTURE = repo("fixtures/career-ops");
 export const PROJECTS = {
 	mobile: { port: 4173 },
 	desktop: { port: 4174 },
+	"by-hand": { port: 4175 },
 } as const;
 export type ProjectName = keyof typeof PROJECTS;
 

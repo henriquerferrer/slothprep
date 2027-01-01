@@ -45,7 +45,7 @@ export type Session = z.output<typeof SessionSchema>;
 const normalBreaks = (s: string) => s.replace(/\r\n|[\r\u2028\u2029]/g, "\n");
 
 const MARKER =
-	/^(\\*)(## Q\d|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:)/;
+	/^(\\*)(##\s|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:)/;
 // A backslash keeps spoken or pasted text that looks like a marker as text.
 const escapeMarkers = (s: string) =>
 	s
@@ -57,7 +57,7 @@ const unescapeMarkers = (s: string) =>
 		.split("\n")
 		.map((l) =>
 			l.replace(
-				/^\\(\\*(?:## Q\d|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:))/,
+				/^\\(\\*(?:##\s|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:))/,
 				"$1",
 			),
 		)
@@ -68,6 +68,28 @@ const asText = (v: unknown) =>
 
 export class SessionFormatError extends Error {
 	override name = "SessionFormatError";
+}
+
+/**
+ * Which lines are inside a code block. One that is not closed before the next
+ * question or speaker is not a code block, or it would swallow them.
+ */
+function codeLines(lines: string[]): boolean[] {
+	const inside = lines.map(() => false);
+	for (let i = 0; i < lines.length; i++) {
+		const fence = /^(`{3,}|~{3,})/.exec(lines[i] ?? "")?.[1];
+		if (!fence) continue;
+		for (let j = i + 1; j < lines.length; j++) {
+			const line = lines[j] ?? "";
+			if (/^## Q\d|^\*\*(?:Interviewer|Candidate):\*\*/.test(line)) break;
+			if (line.trimEnd() === fence) {
+				inside.fill(true, i, j + 1);
+				i = j;
+				break;
+			}
+		}
+	}
+	return inside;
 }
 
 export function parseSession(text: string): Session {
@@ -102,7 +124,9 @@ export function parseSession(text: string): Session {
 	}[] = [];
 	const notes: string[] = [];
 	let into = notes;
-	for (const line of lines.slice(close + 1)) {
+	const body = lines.slice(close + 1);
+	const code = codeLines(body);
+	for (const [i, line] of body.entries()) {
 		const heading = /^## Q\d+\b[\s:.—–-]*(.*)$/.exec(line);
 		if (heading) {
 			turns.push({
@@ -114,6 +138,11 @@ export function parseSession(text: string): Session {
 			into = notes;
 			if (notes.at(-1)?.trim()) notes.push("");
 			continue;
+		}
+		if (/^##\s/.test(line) && !code[i] && turns.length > 0) {
+			// Another section, such as a debrief: not part of the last answer.
+			into = notes;
+			if (notes.at(-1)?.trim()) notes.push("");
 		}
 		let turn = turns.at(-1);
 		if (!turn) {

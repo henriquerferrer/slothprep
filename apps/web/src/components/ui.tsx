@@ -42,15 +42,20 @@ export function PageHeader({
 }) {
 	return (
 		<header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 pt-8 pb-8 md:pt-12">
-			<div className="max-w-2xl">
-				<h1 className="font-bold text-3xl leading-tight tracking-tight md:text-4xl">
+			<div className="min-w-0 max-w-2xl">
+				<h1
+					tabIndex={-1}
+					className="font-bold text-3xl leading-tight tracking-tight md:text-4xl"
+				>
 					{title}
 				</h1>
 				{lead && (
 					<div className="mt-2 text-lg text-muted-foreground">{lead}</div>
 				)}
 			</div>
-			{actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+			{actions && (
+				<div className="flex flex-wrap items-center gap-2">{actions}</div>
+			)}
 		</header>
 	);
 }
@@ -85,17 +90,25 @@ const TONES = {
 } as const;
 export type Tone = keyof typeof TONES;
 
+/** Only an application that is going somewhere gets the colour for done. */
+export const statusTone = (status: string): Tone =>
+	/interview|offer|accepted|hired/i.test(status) ? "good" : "plain";
+
 export function Tag({
 	tone = "plain",
+	wrap = false,
 	children,
 }: {
 	tone?: Tone;
+	/** For text from a file, which can be longer than the screen is wide. */
+	wrap?: boolean;
 	children: ReactNode;
 }) {
 	return (
 		<span
 			className={cn(
-				"inline-block whitespace-nowrap rounded px-2 py-0.5 text-sm",
+				"inline-block rounded px-2 py-0.5 text-sm",
+				!wrap && "whitespace-nowrap",
 				TONES[tone],
 			)}
 		>
@@ -114,7 +127,7 @@ export function Empty({
 }) {
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-4 border-control border-l-4 bg-sunken px-5 py-4">
-			<div className="max-w-prose">{children}</div>
+			<div className="min-w-0 max-w-prose">{children}</div>
 			{action}
 		</div>
 	);

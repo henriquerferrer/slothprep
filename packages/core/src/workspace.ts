@@ -13,6 +13,7 @@ import {
 import { dirname, join, normalize, relative, sep } from "node:path";
 import { careerOpsStatus } from "./career-ops";
 import { type Prep, parsePrep } from "./prep";
+import { NOT_PREP } from "./prep-files";
 import { parseReport, type Report } from "./reports";
 import { parseSession, type Session, SessionFormatError } from "./sessions";
 import { parseStoryBank } from "./stories";
@@ -40,13 +41,6 @@ const READABLE = [
 	/^modes\/(_custom|_profile)\.md$/,
 ];
 // Files in interview-prep/ that are not about one company.
-const NOT_PREP = new Set([
-	"README",
-	"story-bank",
-	"question-bank",
-	"retracted-claims",
-	"interview-prep-guide",
-]);
 const LIVE_STATUS = /^(responded|interview|offer)$/i;
 
 export const STORY_BANK = `${PREP}/story-bank.md`;
@@ -79,6 +73,12 @@ const reasonOf = (e: unknown) =>
 	e instanceof WorkspaceError || e instanceof SessionFormatError
 		? e.message
 		: "The file could not be read.";
+
+// Older career-ops checkouts keep these at the top level.
+const TABLES = {
+	tracker: ["data/applications.md", "applications.md"],
+	interviews: ["data/active-interviews.md", "active-interviews.md"],
+} as const;
 
 export function openWorkspace(dir: string | undefined) {
 	const status = careerOpsStatus(dir);
@@ -165,18 +165,24 @@ export function openWorkspace(dir: string | undefined) {
 		if (target !== abs && !inside(base, target)) {
 			throw new WorkspaceError(`${rel} points outside ${PREP}/.`);
 		}
-		if (opts.expected !== undefined && read(rel) !== opts.expected) {
-			throw new WorkspaceError(
-				`${rel} changed since it was opened. Reload and try again.`,
-			);
-		}
+		const unchanged = () => {
+			if (opts.expected !== undefined && read(rel) !== opts.expected) {
+				throw new WorkspaceError(
+					`${rel} changed since it was opened. Reload and try again.`,
+				);
+			}
+		};
+		unchanged();
 		const tmp = `${target}.${randomUUID()}.tmp`;
 		try {
 			writeFileSync(tmp, content, { flag: "wx" });
 			if (real(target)) chmodSync(tmp, statSync(target).mode);
+			// Once more, as late as possible: another program may be writing too.
+			unchanged();
 			renameSync(tmp, target);
-		} catch {
+		} catch (e) {
 			rmSync(tmp, { force: true });
+			if (e instanceof WorkspaceError) throw e;
 			throw new WorkspaceError(`${rel} could not be written.`);
 		}
 	}
@@ -244,6 +250,14 @@ export function openWorkspace(dir: string | undefined) {
 
 	/** Files that could not be read and are missing from the lists. */
 	const problems = (): FileProblem[] => [
+		...[STORY_BANK, ...Object.values(TABLES).flat()].flatMap((path) => {
+			try {
+				read(path);
+				return [];
+			} catch (e) {
+				return [{ path, reason: reasonOf(e) }];
+			}
+		}),
 		...scanPrep().problems,
 		...sessions().problems,
 	];
@@ -257,12 +271,21 @@ export function openWorkspace(dir: string | undefined) {
 			}));
 	}
 
-	const tracker = (): TrackerRow[] =>
-		parseTracker(read("data/applications.md") ?? read("applications.md") ?? "");
+	/** The first of these files that exists; empty when it cannot be read. */
+	function table(paths: readonly string[]): string {
+		try {
+			for (const path of paths) {
+				const text = read(path);
+				if (text !== null) return text;
+			}
+		} catch {
+			// Listed by problems().
+		}
+		return "";
+	}
+	const tracker = (): TrackerRow[] => parseTracker(table(TABLES.tracker));
 	const interviews = (): Interview[] =>
-		parseActiveInterviews(
-			read("data/active-interviews.md") ?? read("active-interviews.md") ?? "",
-		);
+		parseActiveInterviews(table(TABLES.interviews));
 
 	function report(path: string | null | undefined): Report | null {
 		// One bad link in the tracker must not take the whole list down.

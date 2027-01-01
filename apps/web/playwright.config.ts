@@ -10,6 +10,7 @@ import {
 const use: Record<ProjectName, object> = {
 	mobile: devices["Pixel 7"],
 	desktop: devices["Desktop Chrome"],
+	"by-hand": devices["Desktop Chrome"],
 };
 const names = Object.keys(PROJECTS) as ProjectName[];
 
@@ -22,6 +23,7 @@ export default defineConfig({
 	use: { trace: "retain-on-failure" },
 	projects: names.map((name) => ({
 		name,
+		[name === "by-hand" ? "testMatch" : "testIgnore"]: "by-hand.spec.ts",
 		use: { ...use[name], baseURL: `http://127.0.0.1:${PROJECTS[name].port}` },
 	})),
 	webServer: names.map((name) => ({
@@ -38,6 +40,7 @@ export default defineConfig({
 			HOST: "127.0.0.1",
 			PORT: String(PROJECTS[name].port),
 			CAREER_OPS_DIR: careerOpsDir(name),
+			SLOTHPREP_ALLOWED_HOSTS: "phone.test",
 		},
 	})),
 });

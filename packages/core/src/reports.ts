@@ -3,6 +3,8 @@ import {
 	boldFields,
 	contentLines,
 	firstTable,
+	introSection,
+	shownLines,
 	splitCompanyRole,
 	splitSections,
 } from "./text";
@@ -29,7 +31,11 @@ export type Report = z.infer<typeof ReportSchema>;
 export function parseReport(text: string): Report {
 	const lines = contentLines(text);
 	const title = lines.find((l) => /^#\s+/.test(l))?.replace(/^#\s+/, "") ?? "";
-	const { intro, sections } = splitSections(lines, 2);
+	const { intro, rawIntro, sections } = splitSections(
+		lines,
+		2,
+		shownLines(text),
+	);
 	const head = boldFields(intro);
 	const plan = sections.find((s) =>
 		/^(?:Block\s+)?F\b.*interview plan/i.test(s.title),
@@ -45,9 +51,12 @@ export function parseReport(text: string): Report {
 			story: r["star+r story"] ?? r.story ?? "",
 			reflection: r.reflection ?? "",
 		})),
-		sections: sections.map((s) => ({
-			title: s.title,
-			body: s.lines.join("\n").trim(),
-		})),
+		sections: [
+			...introSection(intro, rawIntro),
+			...sections.map((s) => ({
+				title: s.title,
+				body: s.raw.join("\n").trim(),
+			})),
+		],
 	});
 }

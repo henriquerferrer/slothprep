@@ -51,6 +51,16 @@
 	html {
 		-webkit-text-size-adjust: 100%;
 		-webkit-tap-highlight-color: transparent;
+		/* Keeps the control that has focus above the tabs on a phone. */
+		@media (width < 48rem) {
+			scroll-padding-block: 1rem calc(5.5rem + env(safe-area-inset-bottom));
+		}
+	}
+	main {
+		overflow-wrap: anywhere;
+	}
+	main table {
+		overflow-wrap: normal;
 	}
 	body {
 		@apply bg-background text-foreground antialiased;
@@ -64,6 +74,10 @@
 	h3 {
 		text-wrap: balance;
 	}
+	/* Focused by the app after a navigation, never by the Tab key. */
+	h1:focus-visible {
+		outline: none;
+	}
 	@media (prefers-reduced-motion: reduce) {
 		*,
 		*::before,
@@ -74,6 +88,26 @@
 			transition-duration: 0.01ms !important;
 		}
 	}
+}
+
+/* Markdown in our own colours, in both schemes. */
+.prose {
+	--tw-prose-body: var(--foreground);
+	--tw-prose-headings: var(--foreground);
+	--tw-prose-lead: var(--foreground);
+	--tw-prose-links: var(--canopy);
+	--tw-prose-bold: var(--foreground);
+	--tw-prose-counters: var(--muted-foreground);
+	--tw-prose-bullets: var(--control);
+	--tw-prose-hr: var(--border);
+	--tw-prose-quotes: var(--foreground);
+	--tw-prose-quote-borders: var(--control);
+	--tw-prose-captions: var(--muted-foreground);
+	--tw-prose-code: var(--foreground);
+	--tw-prose-pre-code: var(--foreground);
+	--tw-prose-pre-bg: var(--sunken);
+	--tw-prose-th-borders: var(--control);
+	--tw-prose-td-borders: var(--border);
 }
 
 @utility tabular {

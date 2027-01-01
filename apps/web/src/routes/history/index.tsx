@@ -2,6 +2,7 @@ import { longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Empty, PageHeader, Section, Tag } from "#/components/ui";
+import { pageTitle } from "#/lib/page";
 import { historyQuery } from "#/server/workspace";
 
 export const Route = createFileRoute("/history/")({
@@ -9,6 +10,7 @@ export const Route = createFileRoute("/history/")({
 		context.connected
 			? context.queryClient.ensureQueryData(historyQuery)
 			: undefined,
+	head: () => pageTitle("History"),
 	component: HistoryPage,
 });
 

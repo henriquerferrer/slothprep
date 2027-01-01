@@ -11,7 +11,7 @@ import {
 	useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 import { NotFound } from "#/components/not-found";
 import { TimeRuler } from "#/components/time-ruler";
@@ -24,6 +24,8 @@ import {
 	PageHeader,
 	Section,
 } from "#/components/ui";
+import { announce } from "#/lib/announce";
+import { pageTitle, problemText } from "#/lib/page";
 import { saveStory, storyQuery } from "#/server/workspace";
 import { storyText } from "./index";
 
@@ -33,6 +35,12 @@ export const Route = createFileRoute("/stories/$id")({
 		context.connected
 			? context.queryClient.ensureQueryData(storyQuery(params.id))
 			: undefined,
+	head: ({ loaderData, match }) =>
+		pageTitle(
+			loaderData
+				? `${match.search.edit ? "Edit: " : ""}${loaderData.story.title}`
+				: "Story",
+		),
 	component: StoryPage,
 });
 
@@ -45,6 +53,15 @@ const PARTS = [
 	["result", "Result"],
 	["reflection", "Reflection"],
 ] as const;
+
+const FIELD_LABEL = {
+	...(Object.fromEntries(PARTS) as Record<(typeof PARTS)[number][0], string>),
+	anchors: "Anchors",
+	firstLine: "First line",
+	lastLine: "Last line",
+	doNotClaim: "Do not claim",
+	tags: "Best for questions about",
+};
 
 function StoryPage() {
 	const { id } = Route.useParams();
@@ -156,16 +173,33 @@ function Edit({ story, version }: Opened) {
 					STORY_LIMITS[field] ?? "One of the fields is too long.",
 				);
 			}
-			return saveStory({ data: { id: story.id, ...edit } });
+			return saveStory({ data: { id: story.id, opened: story, ...edit } });
 		},
 		onSuccess: async (result) => {
 			if (!result.saved) return;
 			await client.invalidateQueries({ queryKey: ["files"] });
-			await navigate({ search: {}, ignoreBlocker: true });
+			await navigate({
+				params: { id: result.id },
+				search: {},
+				ignoreBlocker: true,
+			});
+			announce("Story saved");
 		},
 	});
 	// Set when this story was changed by another program since it was opened.
-	const conflict = save.data?.saved === false ? save.data.version : null;
+	const conflict = save.data?.saved === false ? save.data : null;
+	/** Fields of an edit that someone else changed too. */
+	const clashes = (patch: StoryPatch) =>
+		(Object.keys(patch) as (keyof typeof FIELD_LABEL)[]).filter(
+			(f) =>
+				conflict &&
+				JSON.stringify(conflict.story[f]) !== JSON.stringify(story[f]),
+		);
+	// The edit as last submitted: what the page has shown the clashes of.
+	const [submitted, setSubmitted] = useState<StoryPatch>({});
+	const replaced = clashes(submitted);
+	// Where the reader was, to go back there when they decide to stay.
+	const lastField = useRef<HTMLElement | null>(null);
 
 	function submit(form: FormData) {
 		const text = (k: string) => String(form.get(k) ?? "").trim();
@@ -191,7 +225,10 @@ function Edit({ story, version }: Opened) {
 					JSON.stringify(v) !== JSON.stringify(story[k as keyof typeof next]),
 			),
 		);
-		save.mutate({ patch, version: conflict ?? version });
+		setSubmitted(patch);
+		// Something new would be replaced: show it first.
+		if (clashes(patch).some((f) => !replaced.includes(f))) return;
+		save.mutate({ patch, version: conflict?.version ?? version });
 	}
 
 	return (
@@ -199,7 +236,10 @@ function Edit({ story, version }: Opened) {
 			<PageHeader title={story.title} lead="Saved to your story bank file." />
 			<form
 				className="grid max-w-2xl gap-6"
-				onInput={() => setDirty(true)}
+				onInput={(e) => {
+					setDirty(true);
+					lastField.current = e.target as HTMLElement;
+				}}
 				onSubmit={(e) => {
 					e.preventDefault();
 					submit(new FormData(e.currentTarget));
@@ -262,12 +302,30 @@ function Edit({ story, version }: Opened) {
 						className={inputClass}
 					/>
 				</Field>
-				{save.error && <ErrorNote>{save.error.message}</ErrorNote>}
+				{save.error && <ErrorNote>{problemText(save.error)}</ErrorNote>}
 				{conflict && (
 					<ErrorNote>
 						This story changed in another program since you opened it. Saving
 						replaces only the fields you edited here.
 					</ErrorNote>
+				)}
+				{replaced.length > 0 && (
+					<section aria-label="In the file now" className="grid gap-3">
+						<p className="font-semibold">
+							Your version would replace this text in the file:
+						</p>
+						<dl className="grid gap-3">
+							{replaced.map((f) => (
+								<div key={f}>
+									<dt className="text-muted-foreground">{FIELD_LABEL[f]}</dt>
+									<dd className="whitespace-pre-line">
+										{[conflict?.story[f]].flat().join("\n") ||
+											"Nothing. It was removed."}
+									</dd>
+								</div>
+							))}
+						</dl>
+					</section>
 				)}
 				{blocker.status === "blocked" && (
 					<div
@@ -277,7 +335,14 @@ function Edit({ story, version }: Opened) {
 					>
 						<p className="font-bold">Your edits are not saved.</p>
 						<div className="flex flex-wrap gap-3">
-							<Button type="button" autoFocus onClick={blocker.reset}>
+							<Button
+								type="button"
+								autoFocus
+								onClick={() => {
+									blocker.reset();
+									lastField.current?.focus();
+								}}
+							>
 								Keep editing
 							</Button>
 							<Button type="button" variant="quiet" onClick={blocker.proceed}>
