@@ -83,26 +83,30 @@ export const startDrill = createServerFn({ method: "POST" })
 		return drillRoom().attempts.start(data.id).id;
 	});
 
-/** Returns why the code was refused, or null. Anything else can be retried. */
+/** `refusal` says why the code was not taken. Any other failure can be retried. */
 export const saveDraft = createServerFn({ method: "POST" })
 	.validator(Code)
 	.handler(async ({ data }) => {
-		const { drillRoom } = await import("./drills.server");
-		const { DraftRefusedError } = await import("@slothprep/core/attempts");
+		const { drillRoom, refusalOf } = await import("./drills.server");
 		try {
 			drillRoom().attempts.save(data.id, data.files, data.stamp);
-			return null;
+			return { refusal: null };
 		} catch (e) {
-			if (e instanceof DraftRefusedError) return e.message;
-			throw e;
+			return { refusal: refusalOf(e) };
 		}
 	});
 
 export const runTests = createServerFn({ method: "POST" })
 	.validator(Code)
 	.handler(async ({ data }) => {
-		const { drillRoom } = await import("./drills.server");
-		return drillRoom().attempts.run(data.id, data.files, data.stamp);
+		const { drillRoom, refusalOf } = await import("./drills.server");
+		try {
+			const { attempts } = drillRoom();
+			const { results } = await attempts.run(data.id, data.files, data.stamp);
+			return { refusal: null, results };
+		} catch (e) {
+			return { refusal: refusalOf(e), results: null };
+		}
 	});
 
 export const stopAttempt = createServerFn({ method: "POST" })

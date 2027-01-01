@@ -3,11 +3,13 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { NotFound } from "#/components/not-found";
 import { Button, ErrorNote, PageHeader, Section } from "#/components/ui";
+import { pageTitle, problemText } from "#/lib/page";
 import { drillQuery, startDrill } from "#/server/drills";
 
 export const Route = createFileRoute("/drills/$id")({
 	loader: ({ context, params }) =>
 		context.queryClient.ensureQueryData(drillQuery(params.id)),
+	head: ({ loaderData }) => pageTitle(loaderData?.title ?? "Drill"),
 	component: DrillPage,
 });
 
@@ -32,7 +34,7 @@ function DrillPage() {
 					</Button>
 				}
 			/>
-			{start.error && <ErrorNote>{start.error.message}</ErrorNote>}
+			{start.error && <ErrorNote>{problemText(start.error)}</ErrorNote>}
 			<div className="grid gap-x-12 lg:grid-cols-2">
 				<Section title="Levels" aside={`${drill.minutes} minutes`}>
 					<ol className="divide-y border-y">

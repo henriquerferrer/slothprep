@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openAttempts } from "@slothprep/core/attempts";
+import { DraftRefusedError, openAttempts } from "@slothprep/core/attempts";
 import { loadDrills } from "@slothprep/core/drills";
 import { env } from "#/env";
 
@@ -31,3 +31,9 @@ export const drillRoom = () => {
 	opened ??= open();
 	return opened;
 };
+
+/** Why the code was not taken. Throws anything else, which can be retried. */
+export function refusalOf(e: unknown): string {
+	if (e instanceof DraftRefusedError) return e.message;
+	throw e;
+}

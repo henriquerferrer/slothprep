@@ -2,10 +2,12 @@ import { localDay, longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader, Tag } from "#/components/ui";
+import { pageTitle } from "#/lib/page";
 import { drillsQuery } from "#/server/drills";
 
 export const Route = createFileRoute("/drills/")({
 	loader: ({ context }) => context.queryClient.ensureQueryData(drillsQuery),
+	head: () => pageTitle("Drills"),
 	component: DrillsPage,
 });
 

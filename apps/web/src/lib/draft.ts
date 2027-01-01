@@ -37,39 +37,65 @@ export class Draft {
 		this.#later(PAUSE);
 	}
 
-	/** What to send along with the next request that carries the code. */
-	take() {
+	/** Makes a request that carries the code, and keeps track of whether it got there. */
+	async send<T extends { refusal: string | null }>(
+		request: (data: {
+			id: string;
+			files: Files;
+			stamp: DraftStamp;
+		}) => Promise<T>,
+	): Promise<T> {
 		clearTimeout(this.#timer);
 		const sent = this.files;
+		const wasUnsaved = this.unsaved;
 		const stamp = { writer: this.#writer, seq: ++this.#seq, base: this.#base };
-		return {
-			data: { id: this.#id, files: sent, stamp },
-			arrived: () => {
-				if (this.files !== sent) return;
+		try {
+			const reply = await request({ id: this.#id, files: sent, stamp });
+			if (reply.refusal !== null) {
+				this.refusal = reply.refusal;
+				unsaved.delete(this.#id);
+				this.#to("refused");
+			} else if (this.files === sent) {
 				unsaved.delete(this.#id);
 				this.#to("saved");
-			},
-		};
+			}
+			return reply;
+		} catch (e) {
+			if (wasUnsaved || this.files !== sent) {
+				this.#to("failed");
+				this.#later(RETRY);
+			}
+			throw e;
+		}
 	}
 
 	async save(opts: { leaving?: boolean } = {}) {
 		if (!this.unsaved) return;
-		const { data, arrived } = this.take();
-		try {
-			const refusal = await saveDraft({
+		await this.send((data) =>
+			saveDraft({
 				data,
 				...(opts.leaving
 					? { fetch: (url, init) => fetch(url, { ...init, keepalive: true }) }
 					: {}),
-			});
-			if (!refusal) return arrived();
-			this.refusal = refusal;
-			unsaved.delete(this.#id);
-			this.#to("refused");
-		} catch {
-			this.#to("failed");
-			this.#later(RETRY);
-		}
+			}),
+		).catch(() => {
+			// Shown by the state, and tried again.
+		});
+	}
+
+	/** Saves everything typed so far. False when that did not work. */
+	async settle(): Promise<boolean> {
+		do await this.save();
+		while (this.state === "typing");
+		return this.state === "saved";
+	}
+
+	/** Browsers only finish a small request after the page is gone. */
+	get tooLongToSendOnLeaving() {
+		return (
+			this.unsaved &&
+			new Blob([JSON.stringify(JSON.stringify(this.files))]).size > 60_000
+		);
 	}
 
 	#later(ms: number) {
@@ -104,7 +130,11 @@ export const openDraft = (id: string, files: Files, base: DraftStamp["base"]) =>
 
 export function useDraftState(draft: Draft): State {
 	useEffect(() => {
-		const leave = () => void draft.save({ leaving: true });
+		const leave = (e: Event) => {
+			const ask = e.type === "beforeunload" && draft.tooLongToSendOnLeaving;
+			if (ask) e.preventDefault();
+			void draft.save({ leaving: !ask });
+		};
 		// Before unloading, so the save is sent ahead of a reload's request.
 		window.addEventListener("beforeunload", leave);
 		window.addEventListener("pagehide", leave);

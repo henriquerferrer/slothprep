@@ -12,6 +12,7 @@ import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
 import { Button, ErrorNote } from "#/components/ui";
 import { openDraft, useDraftState } from "#/lib/draft";
+import { problemText } from "#/lib/page";
 import { runTests, stopAttempt } from "#/server/drills";
 import { Results } from "./results";
 
@@ -47,20 +48,20 @@ export function DrillRoom({
 
 	const refresh = () => client.invalidateQueries({ queryKey: ["drills"] });
 	const run = useMutation({
-		mutationFn: async () => {
-			const { data, arrived } = draft.take();
-			const result = await runTests({ data });
-			arrived();
-			return result;
-		},
+		mutationFn: () => draft.send((data) => runTests({ data })),
 		onSuccess: async ({ results }) => {
+			if (!results) return;
 			setLast(results);
 			await refresh();
 		},
 	});
 	const stop = useMutation({
 		mutationFn: async () => {
-			await draft.save();
+			if (!(await draft.settle())) {
+				throw new Error(
+					"Your newest code is not saved yet, so the attempt is still open. It is being saved again. Then end the attempt.",
+				);
+			}
 			await stopAttempt({ data: { id: attempt.id } });
 		},
 		onSuccess: refresh,
@@ -78,7 +79,12 @@ export function DrillRoom({
 		<div data-wide className="lg:flex lg:h-dvh lg:flex-col lg:pb-0">
 			<header className="grid items-end gap-x-10 gap-y-4 pt-6 pb-5 md:grid-cols-[1fr_minmax(16rem,28rem)]">
 				<div>
-					<h1 className="font-bold text-2xl tracking-tight">{drill.title}</h1>
+					<h1
+						tabIndex={-1}
+						className="font-bold text-2xl tracking-tight outline-none"
+					>
+						{drill.title}
+					</h1>
 					<p className="text-muted-foreground">
 						Level {attempt.level} of {drill.levels.length}
 					</p>
@@ -169,7 +175,7 @@ export function DrillRoom({
 						</div>
 					)}
 					{(run.error ?? stop.error) && saving !== "refused" && (
-						<ErrorNote>{(run.error ?? stop.error)?.message}</ErrorNote>
+						<ErrorNote>{problemText(run.error ?? stop.error)}</ErrorNote>
 					)}
 					<div role="status">
 						{last && justPassed && last.every((r) => r.status === "passed") && (
