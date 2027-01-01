@@ -10,6 +10,7 @@ import {
 	rateProblem,
 	record,
 	schedule,
+	withdraw,
 } from "./schedule";
 
 const at = "2027-01-01T10:00:00.000Z";
@@ -42,6 +43,12 @@ describe("rateDrill", () => {
 		expect(rate([60, 60])).toBe("hard");
 		expect(rate([60])).toBe("again");
 		expect(rate([])).toBe("again");
+	});
+
+	it("does not trip over a clock that was set back", () => {
+		const result = attemptResult(attempt([-40, 1200]), levels);
+		expect(result.levels[0]?.seconds).toBe(0);
+		expect(result.seconds).toBe(1200);
 	});
 
 	it("drops one step when the review found a poor dimension", () => {
@@ -174,10 +181,33 @@ describe("days", () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("accept a result older than the last one", () => {
-		const p = after("2027-01-10T12:00", "2027-01-04T12:00");
-		expect(p.items["drill:kv"]?.history).toHaveLength(2);
-		expect(schedule(p)[0]?.due.localeCompare("2027-01-10")).toBe(1);
+	it("put a result that turns up late where it belongs", () => {
+		const late = after("2027-01-10T12:00", "2027-01-04T12:00");
+		const inOrder = after("2027-01-04T12:00", "2027-01-10T12:00");
+		expect(late.items["drill:kv"]?.card).toEqual(
+			inOrder.items["drill:kv"]?.card,
+		);
+		expect(late.items["drill:kv"]?.history.map((h) => h.at)).toEqual(
+			inOrder.items["drill:kv"]?.history.map((h) => h.at),
+		);
+	});
+});
+
+describe("withdraw", () => {
+	it("takes a result back as if it had never been there", () => {
+		const a = { key: "problem:a", kind: "problem" as const, title: "A" };
+		const b = { key: "problem:b", kind: "problem" as const, title: "B" };
+		const result = (ref: string, day: string) => ({
+			ref,
+			at: `2027-01-${day}T12:00:00.000Z`,
+			rating: "good" as const,
+			seconds: 60,
+		});
+		const one = record(emptyProgress(), a, result("1", "01"));
+		const two = record(one, a, result("2", "05"));
+		expect(withdraw(two, "2")).toEqual(one);
+		expect(withdraw(record(one, b, result("3", "02")), "3")).toEqual(one);
+		expect(withdraw(one, "nothing")).toBe(one);
 	});
 });
 

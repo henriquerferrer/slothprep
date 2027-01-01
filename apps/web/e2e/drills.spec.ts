@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { repo, stateDir } from "./env";
 
 const solved = (drill: string) =>
@@ -262,6 +262,45 @@ test.describe("the code is never lost", () => {
 		await expect(
 			second.getByRole("textbox", { name: "solution.py" }),
 		).toContainText("# newer work");
+	});
+
+	test("code typed while the server was away survives moving around and closing", async ({
+		page,
+		context,
+	}) => {
+		await page.goto("/drills/crawler");
+		await page
+			.getByRole("button", { name: /Start the clock|Continue/ })
+			.click();
+		const editor = page.getByRole("textbox", { name: "solution.py" });
+		await expect(editor).toBeVisible();
+		const url = page.url();
+		const blocked = (r: Route) =>
+			r.request().method() === "POST" ? r.abort() : r.continue();
+		await context.route("**/_serverFn/**", blocked);
+		await editor.fill("# typed offline\n");
+		await expect(page.getByText(/Not saved/)).toBeVisible();
+		await page.getByRole("link", { name: "Stories" }).first().click();
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Stories");
+		const [first, second] = [await context.newPage(), await context.newPage()];
+		await page.close();
+
+		// Two tabs at once, as when a browser restores its windows.
+		await Promise.all([first.goto(url), second.goto(url)]);
+		const box = (p: Page) => p.getByRole("textbox", { name: "solution.py" });
+		await expect(box(first)).toContainText("# typed offline");
+		await expect(box(second)).toContainText("# typed offline");
+		await context.unroute("**/_serverFn/**", blocked);
+		// One of them goes on, the other is told.
+		const refused = (p: Page) =>
+			p.getByRole("button", { name: "Use the newest code" });
+		await expect
+			.poll(
+				async () =>
+					(await refused(first).count()) + (await refused(second).count()),
+				{ timeout: 10_000 },
+			)
+			.toBe(1);
 	});
 
 	test("code that could not be sent before a reload is still there", async ({

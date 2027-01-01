@@ -108,7 +108,8 @@ export function attemptResult(
 	levels: readonly { minutes: number }[],
 ) {
 	const passed = attempt.passed.map((p) => ({
-		seconds: p.seconds,
+		// A clock set back during a level would make it negative.
+		seconds: Math.max(0, p.seconds),
 		limit: (levels[p.level - 1]?.minutes ?? 0) * 60,
 	}));
 	return {
@@ -162,33 +163,53 @@ const scheduler = fsrs({
 // same as the user's, in every time zone and across clock changes.
 const noonOf = (moment: string) => `${localDay(moment)}T12:00:00.000Z`;
 
+/** An item with these results, oldest first, and the date that follows from them. */
+function withHistory(item: Omit<Item, "card">, results: Result[]): Item {
+	const history = [...results].sort((a, b) => a.at.localeCompare(b.at));
+	const card = history.reduce<Card | null>((card, r) => {
+		const at = new Date(noonOf(r.at));
+		return scheduler.next(card ?? createEmptyCard(at), at, GRADE[r.rating])
+			.card;
+	}, null);
+	return ItemSchema.parse({
+		...item,
+		card: JSON.parse(JSON.stringify(card)),
+		history,
+	});
+}
+
 /** Adds one result and reschedules. Returns `p` itself if it was counted. */
 export function record(
 	p: Progress,
 	item: { key: string; kind: Kind; title: string; url?: string },
 	result: ResultInput,
 ): Progress {
-	const old = p.items[item.key];
-	if (old?.history.some((h) => h.ref === result.ref)) return p;
-	const last = old?.card.last_review ?? "";
-	const day = noonOf(result.at);
-	// A result can turn up late; it never moves the schedule back.
-	const at = new Date([day, last].sort().at(-1) ?? day);
-	const card = (old?.card ?? createEmptyCard(at)) as Card;
-	const next = scheduler.next(card, at, GRADE[result.rating]).card;
 	const { key, ...rest } = item;
+	const old = p.items[key];
+	if (old?.history.some((h) => h.ref === result.ref)) return p;
+	const history = [...(old?.history ?? []), ResultSchema.parse(result)];
 	return {
 		...p,
 		items: {
 			...p.items,
-			[key]: ItemSchema.parse({
-				...old,
-				...rest,
-				card: JSON.parse(JSON.stringify(next)),
-				history: [...(old?.history ?? []), result],
-			}),
+			[key]: withHistory({ ...old, ...rest, history }, history),
 		},
 	};
+}
+
+/** Takes back every result with this `ref`, as if it had never been there. */
+export function withdraw(p: Progress, ref: string): Progress {
+	const had = Object.entries(p.items).filter(([, i]) =>
+		i.history.some((h) => h.ref === ref),
+	);
+	if (had.length === 0) return p;
+	const items = { ...p.items };
+	for (const [key, item] of had) {
+		const left = item.history.filter((h) => h.ref !== ref);
+		if (left.length > 0) items[key] = withHistory(item, left);
+		else delete items[key];
+	}
+	return { ...p, items };
 }
 
 export interface DueItem {

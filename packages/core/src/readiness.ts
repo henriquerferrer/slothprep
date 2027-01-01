@@ -46,7 +46,7 @@ export function readiness(p: Progress): Criterion[] {
 	return [
 		judge(
 			"drills",
-			"Three levels of a drill within their time, in two of your last three",
+			"Three levels of a drill within their combined time, in two of your last three",
 			2,
 			results("drill").slice(-3),
 			levelThreeInTime,

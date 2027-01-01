@@ -44,7 +44,10 @@ function ProblemsPage() {
 	const navigate = Route.useNavigate();
 	const client = useQueryClient();
 	const { data } = useSuspenseQuery(problemsQuery);
-	const chosen = data.problems.find((p) => p.id === again);
+	// Once the form is open it stays, so what was typed does too.
+	const [usable] = useState(data.problems !== null);
+	const problems = data.problems ?? [];
+	const chosen = problems.find((p) => p.id === again);
 	const [ref, setRef] = useState(newRef);
 	const save = useMutation({
 		mutationFn: (input: ProblemInput) => {
@@ -66,7 +69,7 @@ function ProblemsPage() {
 		},
 	});
 
-	if (data.problem) {
+	if (!usable && data.problems === null) {
 		return (
 			<>
 				<PageHeader title="Problems" />
@@ -80,6 +83,11 @@ function ProblemsPage() {
 				title="Problems"
 				lead="Log what you solved on another site. Give each one 25 minutes at most; what was hard comes back sooner."
 			/>
+			{data.problem && (
+				<div className="pb-6">
+					<ErrorNote>{data.problem}</ErrorNote>
+				</div>
+			)}
 			<form
 				// A new form for a new result. A result that failed to save stays.
 				key={`${again}-${ref}`}
@@ -153,14 +161,14 @@ function ProblemsPage() {
 				</div>
 			</form>
 			<Section title="Coming back">
-				{data.problems.length === 0 && (
+				{problems.length === 0 && (
 					<Empty>
 						<p>No problems yet. The first one you log appears here.</p>
 					</Empty>
 				)}
-				{data.problems.length > 0 && (
+				{problems.length > 0 && (
 					<ul className="divide-y border-y">
-						{data.problems.map((p) => (
+						{problems.map((p) => (
 							<li
 								key={p.key}
 								className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3"

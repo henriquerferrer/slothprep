@@ -56,13 +56,13 @@ export function DrillReview({
 			/>
 			{due && (
 				<p className="pb-8 text-lg">
-					Comes back on <strong>{longDate(due)}</strong>, from how this went.
+					Comes back on <strong>{longDate(due)}</strong>.
 				</p>
 			)}
 			{progressProblem && (
 				<div className="pb-8">
 					<ErrorNote>
-						{!due && "This attempt is not scheduled. "}
+						That date is not saved yet and will be tried again.{" "}
 						{progressProblem}
 					</ErrorNote>
 				</div>

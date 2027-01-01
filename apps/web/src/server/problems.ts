@@ -5,7 +5,7 @@ import { z } from "zod";
 // Coding problems solved somewhere else. Only the result is kept here.
 
 export const ProblemSchema = z.object({
-	/** Made by the form, so sending it twice counts once. */
+	/** Made by the form, so the same result sent twice counts once. */
 	ref: z.string().min(8).max(100),
 	title: z.string().trim().min(1).max(200),
 	url: z
@@ -23,7 +23,7 @@ const getProblems = createServerFn({ method: "GET" }).handler(async () => {
 	const { readProgress } = await import("./progress.server");
 	const { schedule } = await import("@slothprep/core/schedule");
 	const { progress, problem } = readProgress();
-	if (!progress) return { problem, problems: [] };
+	if (!progress) return { problem, problems: null };
 	return {
 		problem,
 		problems: schedule(progress)
@@ -42,13 +42,16 @@ export const logProblem = createServerFn({ method: "POST" })
 	.validator(ProblemSchema)
 	.handler(async ({ data }) => {
 		const { workspace } = await import("./open.server");
-		const { rateProblem, record } = await import("@slothprep/core/schedule");
+		const { rateProblem, record, withdraw } = await import(
+			"@slothprep/core/schedule"
+		);
 		const { slugify } = await import("@slothprep/core/text");
 		const seconds = Math.round(data.minutes * 60);
 		const id = slugify(data.title) || encodeURIComponent(data.title);
 		workspace().updateProgress((p) =>
 			record(
-				p,
+				// Sent again after the answer got lost, maybe corrected since.
+				withdraw(p, data.ref),
 				{
 					key: `problem:${id}`,
 					kind: "problem",

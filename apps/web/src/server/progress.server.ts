@@ -53,10 +53,12 @@ export function readProgress(): {
 		const ws = workspace();
 		const { progress, problem } = ws.progress();
 		if (!progress) return { progress, problem: problem.reason };
+		const counted = withAttempts(progress);
+		if (counted === progress) return { progress, problem: null };
 		try {
 			return { progress: ws.updateProgress(withAttempts), problem: null };
 		} catch (e) {
-			return { progress, problem: message(e) };
+			return { progress: counted, problem: message(e) };
 		}
 	} catch (e) {
 		return { progress: null, problem: message(e) };

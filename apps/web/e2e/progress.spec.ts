@@ -1,5 +1,13 @@
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+	chmodSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	symlinkSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { careerOpsDir, repo } from "./env";
 
@@ -51,20 +59,34 @@ test("finishing a drill schedules it", async ({ page }, info) => {
 test("a finished drill that could not be scheduled is scheduled later", async ({
 	page,
 }, info) => {
-	const prep = join(careerOpsDir(info.project.name), "interview-prep");
+	// The file can be read, but the folder it really is in cannot be written.
+	const file = progressFile(info.project.name);
+	const locked = join(dirname(file), "locked");
+	mkdirSync(locked, { recursive: true });
+	renameSync(file, join(locked, "progress.json"));
+	symlinkSync(join(locked, "progress.json"), file);
 	await page.goto("/drills/cache");
 	await page.getByRole("button", { name: /Start the clock|Continue/ }).click();
 	await page.getByRole("button", { name: "Run the tests" }).click();
 	await expect(
 		page.getByRole("region", { name: "Test results" }),
 	).toBeVisible();
-	chmodSync(prep, 0o555);
+	chmodSync(locked, 0o555);
 	try {
 		await page.getByRole("button", { name: "Stop here" }).click();
 		await page.getByRole("button", { name: "End this attempt" }).click();
-		await expect(page.getByRole("alert")).toContainText("not scheduled");
+		await expect(page.getByRole("alert")).toContainText("not saved yet");
+		await page.goto("/");
+		const due = page.getByRole("region", { name: "Practise today" });
+		await expect(due.getByRole("alert")).toBeVisible();
+		await page.goto("/drills/problems");
+		await expect(page.getByLabel("Name")).toBeVisible();
+		await page.goBack();
+		await page.goBack();
 	} finally {
-		chmodSync(prep, 0o755);
+		chmodSync(locked, 0o755);
+		unlinkSync(file);
+		renameSync(join(locked, "progress.json"), file);
 	}
 	await page.reload();
 	await expect(page.getByText(/^Comes back on/)).toBeVisible();
@@ -86,6 +108,41 @@ test("a problem that could not be saved stays in the form", async ({
 	await expect(page.getByLabel("Name")).toHaveValue("Word ladder");
 	await expect(page.getByLabel("Minutes")).toHaveValue("20");
 	await page.unroute("**/_serverFn/**");
+	// The file breaks and is repaired meanwhile; coming back to the window reads it.
+	const file = progressFile(info.project.name);
+	const good = readFileSync(file, "utf8");
+	const look = () =>
+		page.evaluate(() =>
+			document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+		);
+	writeFileSync(file, "{ broken");
+	const damaged = page.getByText(/progress\.json is damaged/);
+	await expect(async () => {
+		await look();
+		await expect(damaged).toBeVisible({ timeout: 300 });
+	}).toPass({ timeout: 10_000 });
+	writeFileSync(file, good);
+	await expect(async () => {
+		await look();
+		await expect(damaged).toBeHidden({ timeout: 300 });
+	}).toPass({ timeout: 10_000 });
+	await expect(page.getByLabel("Name")).toHaveValue("Word ladder");
+
+	// This save arrives, but the answer does not. Then the result is corrected.
+	await page.route("**/_serverFn/**", async (r) => {
+		if (r.request().method() !== "POST") return r.continue();
+		await r.fetch();
+		await r.abort();
+	});
+	await page.getByRole("button", { name: "Save result" }).click();
+	await expect
+		.poll(() => items(info.project.name)["problem:word-ladder"]?.history.length)
+		.toBe(1);
+	await expect(page.getByRole("alert")).toContainText("is not running");
+	await page.unroute("**/_serverFn/**");
+	await page.getByLabel("Name").fill("Word ladder two");
+	await page.getByLabel("Minutes").fill("50");
+	await page.getByLabel("I did not").check();
 	// Two clicks at once are one result.
 	await page
 		.getByRole("button", { name: "Save result" })
@@ -94,12 +151,14 @@ test("a problem that could not be saved stays in the form", async ({
 			b.click();
 		});
 	await expect(
-		page.getByRole("listitem").filter({ hasText: "Word ladder" }),
+		page.getByRole("listitem").filter({ hasText: "Word ladder two" }),
 	).toBeVisible();
 	await expect(page.getByLabel("Name")).toHaveValue("");
-	expect(items(info.project.name)["problem:word-ladder"].history).toHaveLength(
-		1,
-	);
+	const saved = items(info.project.name);
+	expect(saved["problem:word-ladder"]).toBeUndefined();
+	expect(saved["problem:word-ladder-two"].history).toMatchObject([
+		{ solved: "no", seconds: 3000, rating: "again" },
+	]);
 });
 
 test("a problem from elsewhere is logged and comes back", async ({
