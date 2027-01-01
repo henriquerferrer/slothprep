@@ -32,6 +32,15 @@ Needs [Claude Code](https://code.claude.com), signed in: slothprep runs your own
 gets the prep page, your CV and the questions; it cannot use tools or see other
 files. Sessions are saved to `interview-prep/sessions/` in career-ops.
 
+When it ends, a second, separate Claude call scores it against a fixed rubric.
+Code does the counting and throws away any quote you did not say. Your weakest
+point comes back later as a new question. You can also import a transcript from
+another app, or a real interview you wrote down; those are scored on content
+only.
+
+After changing the rubric, the prompt or the model, run `just evals`: it scores
+fictional interviews whose result is known.
+
 ## Drills
 
 Needs Python 3.10 or later (`SLOTHPREP_PYTHON` picks another one). Your solution

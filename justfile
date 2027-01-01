@@ -21,6 +21,10 @@ test *args:
 e2e *args:
     pnpm --filter @slothprep/web e2e {{ args }}
 
+# Runs the real grader over transcripts with known grades. Uses your Claude plan.
+evals:
+    pnpm --filter @slothprep/core evals
+
 ci-local:
     just lint
     just typecheck

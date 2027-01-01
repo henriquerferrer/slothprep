@@ -101,12 +101,21 @@ export const speakNext = createServerFn({ method: "POST" })
 		}
 	});
 
-/** Ends the interview and saves it. Null when nothing was answered. */
+/** Ends the interview, saves it once and starts its score. Null when nothing was answered. */
 export const finishMock = createServerFn({ method: "POST" })
 	.validator(Id)
 	.handler(async ({ data }) => {
-		const { mockRoom, saveInterview } = await import("./mock.server");
-		return saveInterview(mockRoom().finish(data.id));
+		const { mockRoom } = await import("./mock.server");
+		const { saveSession, startScoring } = await import("./scores.server");
+		const { toSession } = await import("@slothprep/core/mock");
+		const mock = mockRoom().finish(data.id);
+		if (mock.sessionId) return mock.sessionId;
+		const session = toSession(mock);
+		if (session.turns.length === 0) return null;
+		const id = saveSession(session);
+		mockRoom().saved(mock.id, id);
+		startScoring(id);
+		return id;
 	});
 
 const mock = <T>(key: readonly string[], queryFn: () => Promise<T>) =>

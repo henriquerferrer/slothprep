@@ -53,6 +53,11 @@ if (mode === "hang") {
 		process.exit(1);
 	}
 	const schema = JSON.parse(args[args.indexOf("--json-schema") + 1]);
+	// The real one refuses it: "no schema with key or ref …".
+	if ("$schema" in schema) {
+		process.stderr.write("Error: --json-schema is not a valid JSON Schema\n");
+		process.exit(1);
+	}
 	const { default: answers } = await import("./stub-answers.mjs");
 	out({
 		type: "result",

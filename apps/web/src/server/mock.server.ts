@@ -1,12 +1,6 @@
 import { NAMES_FILE, parseNames } from "@slothprep/core/briefing";
 import { openChat } from "@slothprep/core/claude";
-import {
-	INTERVIEWER_SYSTEM,
-	type Mock,
-	openMocks,
-	toSession,
-} from "@slothprep/core/mock";
-import { serializeSession, sessionFileName } from "@slothprep/core/sessions";
+import { INTERVIEWER_SYSTEM, openMocks } from "@slothprep/core/mock";
 import { env } from "#/env";
 import { stateDir } from "./drills.server";
 import { workspace } from "./open.server";
@@ -25,24 +19,6 @@ export const mockRoom = () => {
 
 export const confidentialNames = (): string[] =>
 	parseNames(workspace().read(NAMES_FILE) ?? "");
-
-/** Writes the interview to career-ops once. Returns its session id. */
-export function saveInterview(mock: Mock): string | null {
-	if (mock.sessionId) return mock.sessionId;
-	const session = toSession(mock);
-	if (session.turns.length === 0) return null;
-	const ws = workspace();
-	const base = sessionFileName(session).replace(/\.md$/, "");
-	let id = base;
-	for (let n = 2; ws.read(`interview-prep/sessions/${id}.md`) !== null; n++) {
-		id = `${base}-${n}`;
-	}
-	ws.write(`interview-prep/sessions/${id}.md`, serializeSession(session), {
-		expected: null,
-	});
-	mockRoom().saved(mock.id, id);
-	return id;
-}
 
 /** Turns a callback that is given parts into something to loop over. */
 export async function* partsOf<T>(

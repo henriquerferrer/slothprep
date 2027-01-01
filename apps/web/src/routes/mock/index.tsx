@@ -152,7 +152,7 @@ function SetupPage() {
 							min={1}
 							max={12}
 							required
-							defaultValue={5}
+							defaultValue={ask ? 1 : 5}
 							className={inputClass}
 						/>
 					</Field>

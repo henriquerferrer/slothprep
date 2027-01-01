@@ -101,6 +101,12 @@ function failureOf(text: string): ClaudeErrorKind {
 	return "failed";
 }
 
+/** Claude Code refuses a schema that names its own version. */
+function jsonSchema(schema: z.ZodType) {
+	const { $schema: _, ...rest } = z.toJSONSchema(schema, { io: "input" });
+	return rest;
+}
+
 /** One question, one answer that fits `schema`. */
 export function askJson<S extends z.ZodType>(
 	opts: Common & { schema: S; prompt: string; signal?: AbortSignal },
@@ -112,7 +118,7 @@ export function askJson<S extends z.ZodType>(
 			"--output-format",
 			"json",
 			"--json-schema",
-			JSON.stringify(z.toJSONSchema(schema, { io: "input" })),
+			JSON.stringify(jsonSchema(schema)),
 		]);
 		let out = "";
 		const end = (kind: ClaudeErrorKind) => {

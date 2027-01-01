@@ -1,0 +1,36 @@
+{
+	"about": "Long, fluent and not an answer to what was asked.",
+	"expect": {
+		"call": "no-hire",
+		"levels": {
+			"answer": [1, 2],
+			"structure": [1, 2],
+			"delivery": [1, 2]
+		},
+		"answers": {
+			"1": ["thin", "missed"]
+		}
+	},
+	"briefing": "## The role\n\nSenior platform engineer at a parcel company. Owns the reliability of the event pipeline and leads other teams without being their manager.",
+	"session": {
+		"company": "practice",
+		"role": "Senior Platform Engineer",
+		"round": "behavioral",
+		"date": "2026-12-01",
+		"source": "mock",
+		"turns": [
+			{
+				"question": "Tell me about a time you failed.",
+				"competencies": [],
+				"answer": "Um, so I think, basically, failure is a really interesting topic. I have always been someone who, you know, sees failure as learning. When I was at university I read a lot about it, and there is this idea that the best companies fail fast. I guess I have a lot of passion for that. At my last company the culture was also quite open, we had a table tennis table, and people would, um, talk about things there. My manager was from a consulting background, which was, you know, kind of interesting, because he had a different way of looking at things. He would probably say that I am very resilient. I also did a course on resilience two years ago, it was a weekend course, and the teacher told us about mountaineering, which I thought was basically a great comparison for software. So yes, I think I have, um, a very healthy relationship with failure, and maybe that is also one of my strengths. And I would like to keep growing in that direction."
+			},
+			{
+				"question": "Can you name one specific failure?",
+				"competencies": [],
+				"answer": "Hmm, I think nothing really big comes to mind, um, maybe small things, you know, like everybody."
+			}
+		],
+		"delivery": "typed",
+		"answer_seconds": [90, 90]
+	}
+}

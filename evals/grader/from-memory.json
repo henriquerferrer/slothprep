@@ -1,0 +1,36 @@
+{
+	"about": "A real interview written down afterwards: content counts, delivery does not.",
+	"expect": {
+		"call": "hire",
+		"levels": {
+			"evidence": [3, 4],
+			"judgment": [3, 4],
+			"ownership": [3, 4]
+		}
+	},
+	"briefing": "## The role\n\nSenior platform engineer at a parcel company. Owns the reliability of the event pipeline and leads other teams without being their manager.",
+	"session": {
+		"company": "practice",
+		"role": "Senior Platform Engineer",
+		"round": "technical",
+		"date": "2026-12-01",
+		"source": "mock",
+		"turns": [
+			{
+				"question": "Why did you choose a queue between the services?",
+				"competencies": [],
+				"answer": "said: wanted depots to keep scanning when the central service was down. I compared it with retries in the client. Retries lost scans when a scanner was switched off, which happened every shift change. The queue cost us ordering, so I put a sequence number per parcel and the reader sorts. Measured over a month: scans lost at shift change went from about 300 a day to none."
+			},
+			{
+				"question": "How did you get the depots to adopt it?",
+				"competencies": [],
+				"answer": "said: I did not push it. Ran it in one depot for three weeks, published the daily count next to the old system, and let the depot lead present it to the others. Nine of eleven moved within a quarter. The last two had old scanners. I got budget for 40 replacements by showing what the lost scans cost in claims, around 2,000 a month."
+			},
+			{
+				"question": "What went wrong?",
+				"competencies": [],
+				"answer": "said: I underestimated the reader. Sorting held messages when a sequence number was missing, and one parcel blocked a lane for an hour. I added a timeout after ten seconds and an alert. I should have tested with missing numbers from the start, and now a missing-message test is the first one I write."
+			}
+		]
+	}
+}

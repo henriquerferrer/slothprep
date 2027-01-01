@@ -9,6 +9,7 @@ const ROUTES = [
 	"/companies",
 	"/companies/northwind-robotics-senior-platform-engineer",
 	"/history",
+	"/import",
 	"/history/northwind-robotics-senior-platform-engineer-screen-2026-12-14",
 	"/notes/study-plan",
 	"/practice",
