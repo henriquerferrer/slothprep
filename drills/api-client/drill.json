@@ -1,0 +1,10 @@
+{
+	"title": "API client",
+	"summary": "Read every page, survive errors and limits, and make sense of bad data.",
+	"minutes": 60,
+	"levels": [
+		{ "title": "Every page", "minutes": 15 },
+		{ "title": "Errors and limits", "minutes": 25 },
+		{ "title": "Bad data", "minutes": 20 }
+	]
+}

@@ -1,0 +1,10 @@
+{
+	"title": "Web crawler",
+	"summary": "One page at a time, then many at once without repeats, then polite and fault-tolerant.",
+	"minutes": 60,
+	"levels": [
+		{ "title": "One at a time", "minutes": 15 },
+		{ "title": "Many at once", "minutes": 25 },
+		{ "title": "Polite, and ready for failures", "minutes": 20 }
+	]
+}

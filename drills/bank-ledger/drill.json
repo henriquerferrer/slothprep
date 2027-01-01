@@ -1,0 +1,11 @@
+{
+	"title": "Bank ledger",
+	"summary": "Accounts and transfers, then rankings, then scheduled payments, then merging accounts.",
+	"minutes": 90,
+	"levels": [
+		{ "title": "Accounts and transfers", "minutes": 12 },
+		{ "title": "Top spenders", "minutes": 13 },
+		{ "title": "Scheduled payments", "minutes": 35 },
+		{ "title": "Merging accounts", "minutes": 30 }
+	]
+}

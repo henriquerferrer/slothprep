@@ -1,0 +1,10 @@
+{
+	"title": "Cache with eviction",
+	"summary": "Least recently used, then entries of different sizes, then least frequently used.",
+	"minutes": 45,
+	"levels": [
+		{ "title": "Least recently used", "minutes": 15 },
+		{ "title": "Sizes and statistics", "minutes": 12 },
+		{ "title": "Least frequently used", "minutes": 18 }
+	]
+}
