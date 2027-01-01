@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { z } from "zod";
 import { type Case, CaseSchema } from "./drill-runner";
+import { parseExact } from "./exact-json";
 
 // A drill is a folder in drills/: drill.json, one brief per level, the files
 // the user starts from, optional read-only support files, a reference solution
@@ -58,7 +59,7 @@ export function loadDrills(root: string): Drill[] {
 function loadDrill(root: string, id: string): Drill {
 	const dir = join(root, id);
 	const json = (name: string): unknown =>
-		JSON.parse(readFileSync(join(dir, name), "utf8"));
+		parseExact(readFileSync(join(dir, name), "utf8"));
 	const meta = DrillFileSchema.parse(json("drill.json"));
 	const tests = z
 		.array(z.array(CaseSchema).min(1))

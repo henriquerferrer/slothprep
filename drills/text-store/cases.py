@@ -25,12 +25,12 @@ LEVELS = [
         case("an empty store", [["save"], ["set", "a", "1"], ["load"], ["get", "a"]]),
     ],
     [
-        case("types survive", there_and_back(a=1, b=1.5, c=True, d="1", e=[1, "x", [None]], f={"k": {"n": -3}}), sample=True),
-        case("look-alikes stay apart", there_and_back(a=[1, True, "True", "1"], b=[None, "None", ""], c=[0, False, "0"], d=[-0.5, 1e300, 1e-9, 0.1])),
-        case("empty containers", there_and_back(a=[], b={}, c=[[], {}], d={"": []})),
-        case("awkward text inside containers", there_and_back(a=[awkward], b={k: [k] for k in awkward.values()})),
-        case("deep nesting", there_and_back(a=deep)),
-        case("large numbers", there_and_back(a=2**70, b=-(2**70))),
+        case("types survive", there_and_back(a=1, b=1.5, c=True, d="1", e=[1, "x", [None]], f={"k": {"n": -3}}), sample=True, exact=True),
+        case("look-alikes stay apart", there_and_back(a=[1, 1.0, True, "True", "1"], b=[None, "None", ""], c=[0, 0.0, False, "0"], d=[-0.5, 1e300, 1e-9, 0.1]), exact=True),
+        case("empty containers", there_and_back(a=[], b={}, c=[[], {}], d={"": []}), exact=True),
+        case("awkward text inside containers", there_and_back(a=[awkward], b={k: [k] for k in awkward.values()}), exact=True),
+        case("deep nesting", there_and_back(a=deep), exact=True),
+        case("large numbers", there_and_back(a=2**70, b=-(2**70)), exact=True),
     ],
     [
         case("one changed character", [["set", "a", "hello"], ["save"], ["damage", -1], ["wipe"], ["set", "b", "kept"], ["load"], ["get", "b"], ["get", "a"]], sample=True),

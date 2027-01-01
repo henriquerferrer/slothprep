@@ -106,6 +106,47 @@ describe("attempts", () => {
 		expect(() => store.files("../..")).toThrow();
 	});
 
+	it("ignores a save that arrives after a newer one", () => {
+		const a = store.start("kv-store");
+		const from = (seq: number) => ({ writer: "tab-a", seq, base: null });
+		store.save(a.id, { "solution.py": "# new\n" }, from(2));
+		store.save(a.id, { "solution.py": "# old\n" }, from(1));
+		expect(store.files(a.id)["solution.py"]).toBe("# new\n");
+	});
+
+	it("refuses code from a tab that has not seen the newest", async () => {
+		const a = store.start("kv-store");
+		store.save(
+			a.id,
+			{ "solution.py": "# a\n" },
+			{ writer: "tab-a", seq: 1, base: null },
+		);
+		const old = { writer: "tab-b", seq: 1, base: null };
+		expect(() => store.save(a.id, { "solution.py": "# b\n" }, old)).toThrow(
+			/another tab/,
+		);
+		await expect(
+			store.run(a.id, { "solution.py": "# b\n" }, old),
+		).rejects.toThrow(/another tab/);
+		expect(store.files(a.id)["solution.py"]).toBe("# a\n");
+
+		// A tab opened after that save carries on from it.
+		const base = store.get(a.id)?.draft ?? null;
+		store.save(
+			a.id,
+			{ "solution.py": "# c\n" },
+			{ writer: "tab-c", seq: 1, base },
+		);
+		expect(store.files(a.id)["solution.py"]).toBe("# c\n");
+	});
+
+	it("knows which attempt can be continued", () => {
+		const a = store.start("kv-store");
+		expect(store.current("kv-store")?.id).toBe(a.id);
+		later(24 * 60);
+		expect(store.current("kv-store")).toBeNull();
+	});
+
 	it("skips a damaged attempt record instead of failing", () => {
 		const a = store.start("kv-store");
 		writeFileSync(join(state, "attempts", a.id, "attempt.json"), "{");

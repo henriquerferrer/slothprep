@@ -25,6 +25,7 @@ LEVELS = [
         case("changed while in use", [["limit", 2, 10], ["sliding"], *ask(1, 2), ["limit_for", "a", 3, 10], *ask(3, 4), ["limit_for", "a", 1, 10], *ask(12, 13), ["wait", 13, "a"]]),
         case("blocked", [["limit", 2, 10], ["limit_for", "a", 0, 10], *ask(1), ["wait", 1, "a"], *ask(1, key="b")]),
         case("keys that still matter", [["limit", 2, 10], ["sliding"], *ask(1), *ask(5, key="b"), ["tracked", 5], ["tracked", 10], ["tracked", 11], ["tracked", 15]]),
+        case("a window that was wide before", [["limit", 5, 5], ["sliding"], ["limit_for", "a", 1, 100], *ask(0, key="x"), *ask(99), ["limit_for", "a", 1, 5], *ask(105, key="b"), ["limit_for", "a", 1, 100], *ask(106)]),
         case("a wider window counts earlier requests", [["limit", 1, 5], ["sliding"], *ask(1, 4), ["limit_for", "a", 1, 20], ["wait", 4, "a"], ["tracked", 20], ["tracked", 21]]),
     ],
 ]

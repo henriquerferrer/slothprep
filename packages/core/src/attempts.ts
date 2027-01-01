@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { type DraftStamp, WrittenBySchema } from "./draft-stamp";
 import { type CaseResult, runCases } from "./drill-runner";
 import { casesUpTo, type Drill, type SourceFile, sourceFiles } from "./drills";
 
@@ -18,6 +19,11 @@ import { casesUpTo, type Drill, type SourceFile, sourceFiles } from "./drills";
 //   attempts/<id>/attempt.json   what happened
 //   attempts/<id>/files/         the code as last saved
 //   attempts/<id>/runs/<n>/      the code at each run
+
+/** The code was not saved, and trying again will not help. */
+export class DraftRefusedError extends Error {
+	override name = "DraftRefusedError";
+}
 
 export const AttemptSchema = z.object({
 	id: z.string(),
@@ -27,6 +33,8 @@ export const AttemptSchema = z.object({
 	/** The level being worked on, or the last one once finished. */
 	level: z.number().int().positive(),
 	levelStartedAt: z.iso.datetime(),
+	/** Who saved the code last. */
+	draft: WrittenBySchema.nullable().default(null),
 	passed: z.array(
 		z.object({ level: z.number().int().positive(), seconds: z.number().int() }),
 	),
@@ -42,6 +50,7 @@ export const AttemptSchema = z.object({
 });
 export type Attempt = z.infer<typeof AttemptSchema>;
 
+export type { DraftStamp };
 export type Files = Record<string, string>;
 export type Attempts = ReturnType<typeof openAttempts>;
 
@@ -97,13 +106,27 @@ export function openAttempts(
 			.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 	}
 
+	/** The attempt that would be continued, if there is one. */
+	function current(drillId: string, all = list()): Attempt | null {
+		const limit = drillOf(drillId).minutes * 2 * 60_000;
+		return (
+			all.find(
+				(a) =>
+					a.drillId === drillId &&
+					!a.finishedAt &&
+					clock().getTime() - Date.parse(a.startedAt) < limit,
+			) ?? null
+		);
+	}
+
 	function start(drillId: string): Attempt {
 		const drill = drillOf(drillId);
+		const all = list();
+		const going = current(drillId, all);
+		if (going) return going;
 		const now = clock();
-		for (const open of list()) {
+		for (const open of all) {
 			if (open.drillId !== drillId || open.finishedAt) continue;
-			const age = now.getTime() - Date.parse(open.startedAt);
-			if (age < drill.minutes * 2 * 60_000) return open;
 			// Left open long ago: it ended when it was last run.
 			put({ ...open, finishedAt: open.runs.at(-1)?.at ?? open.startedAt });
 		}
@@ -120,6 +143,7 @@ export function openAttempts(
 			finishedAt: null,
 			level: 1,
 			levelStartedAt: at,
+			draft: null,
 			passed: [],
 			runs: [],
 		});
@@ -132,9 +156,22 @@ export function openAttempts(
 		toRecord(sourceFiles(join(folder(id), "runs", String(Math.trunc(n)))));
 
 	/** Saves the code. Only files the drill starts with can be written. */
-	function save(id: string, next: Files): Attempt {
+	function save(id: string, next: Files, stamp?: DraftStamp): Attempt {
 		const attempt = need(id);
-		if (attempt.finishedAt) throw new Error("This attempt is finished.");
+		if (attempt.finishedAt) {
+			throw new DraftRefusedError("This attempt is finished.");
+		}
+		if (stamp && attempt.draft) {
+			const { writer, seq } = attempt.draft;
+			if (stamp.writer === writer) {
+				// Overtaken on the way by a later save from the same page.
+				if (stamp.seq < seq) return attempt;
+			} else if (stamp.base?.writer !== writer || stamp.base.seq !== seq) {
+				throw new DraftRefusedError(
+					"This code was changed in another tab, so nothing typed here is saved.",
+				);
+			}
+		}
 		const allowed = drillOf(attempt.drillId).starter.map((f) => f.path);
 		for (const [path, text] of Object.entries(next)) {
 			if (!allowed.includes(path)) {
@@ -143,18 +180,21 @@ export function openAttempts(
 			if (text.length > MAX_FILE) throw new Error(`${path} is too large.`);
 		}
 		writeFiles(join(folder(id), "files"), toList(next));
-		return attempt;
+		return stamp
+			? put({ ...attempt, draft: { writer: stamp.writer, seq: stamp.seq } })
+			: attempt;
 	}
 
 	async function run(
 		id: string,
 		next: Files,
+		stamp?: DraftStamp,
 	): Promise<{ attempt: Attempt; results: CaseResult[] }> {
 		if (running.has(id)) throw new Error("The tests are already running.");
 		running.add(id);
 		const work = mkdtempSync(join(tmpdir(), "slothprep-run-"));
 		try {
-			const before = save(id, next);
+			const before = save(id, next, stamp);
 			const at = clock();
 			const drill = drillOf(before.drillId);
 			const code = sourceFiles(join(folder(id), "files"));
@@ -213,7 +253,7 @@ export function openAttempts(
 			: put({ ...attempt, finishedAt: clock().toISOString() });
 	}
 
-	return { list, get, start, files, snapshot, save, run, finish };
+	return { list, get, current, start, files, snapshot, save, run, finish };
 }
 
 const toRecord = (list: SourceFile[]): Files =>

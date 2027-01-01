@@ -35,6 +35,7 @@ LEVELS = [
         case("keys added since are gone", [["set_at", 1, "a", "1"], ["backup", 1], ["set_at", 2, "b", "2"], ["restore", 3, 1], ["keys_at", 3], ["keys_at", 2]]),
         case("the past survives a restore", [["set_at", 1, "a", "1"], ["backup", 1], ["set_at", 2, "a", "2"], ["restore", 3, 1], ["get_at", 2, "a"], ["get_at", 3, "a"]]),
         case("expired keys are not saved", [["set_ttl", 1, "a", "x", 2], ["set_at", 1, "b", "y"], ["backup", 3], ["restore", 9, 3], ["keys_at", 9]]),
+        case("a backup does not move time", [["set_at", 1, "a", "1"], ["backup", 9], ["set", "a", "2"], ["get_at", 1, "a"], ["get_at", 0, "a"]]),
         case("one backup restored twice", [["set_ttl", 0, "a", "x", 7], ["backup", 2], ["restore", 10, 2], ["get_at", 14, "a"], ["get_at", 15, "a"], ["restore", 20, 2], ["get_at", 24, "a"], ["get_at", 25, "a"]]),
     ],
 ]

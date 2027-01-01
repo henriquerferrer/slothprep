@@ -105,3 +105,113 @@ test("hidden tests never reach the browser", async ({ page }) => {
 	expect(sent).not.toContain("Fixed windows let through");
 	expect(sent).not.toContain("class Limiter");
 });
+
+test.describe("the code is never lost", () => {
+	const draft = (project: string, drill: string) => {
+		const attempts = join(stateDir(project), "attempts");
+		const id = readdirSync(attempts).find((d) => d.startsWith(drill)) ?? "";
+		return readFileSync(join(attempts, id, "files/solution.py"), "utf8");
+	};
+
+	test("leaving and coming back opens the newest code and the true time", async ({
+		page,
+	}, info) => {
+		await page.goto("/drills/bank-ledger");
+		await page.getByRole("button", { name: "Start the clock" }).click();
+		const editor = page.getByRole("textbox", { name: "solution.py" });
+		await editor.fill("# version one\n");
+		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+		await page.waitForTimeout(3000);
+		await editor.fill("# version two\n");
+		// Leaves before the pause after which the code is saved.
+		await page.getByRole("link", { name: "Drills" }).first().click();
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Drills");
+		await page.goBack();
+		await expect(editor).toContainText("# version two");
+		await expect(page.getByRole("timer")).toContainText(/0:0[3-9]|0:1/);
+		await editor.press("End");
+		await editor.pressSequentially("x");
+		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+		expect(draft(info.project.name, "bank-ledger")).toContain("# version two");
+	});
+
+	test("a failed save is tried again, also after leaving", async ({
+		page,
+	}, info) => {
+		await page.goto("/drills/ip-ranges");
+		await page.getByRole("button", { name: "Start the clock" }).click();
+		const editor = page.getByRole("textbox", { name: "solution.py" });
+		await expect(editor).toBeVisible();
+		await page.route("**/_serverFn/**", (r) =>
+			r.request().method() === "POST" ? r.abort() : r.continue(),
+		);
+		await editor.fill("# kept\n");
+		await expect(page.getByText(/Not saved/)).toBeVisible();
+		await page.unroute("**/_serverFn/**");
+		await expect(page.getByText("Saved", { exact: true })).toBeVisible({
+			timeout: 10_000,
+		});
+		expect(draft(info.project.name, "ip-ranges")).toBe("# kept\n");
+	});
+
+	test("an older tab cannot replace newer code", async ({
+		page,
+		context,
+	}, info) => {
+		await page.goto("/drills/drop-game");
+		await page.getByRole("button", { name: "Start the clock" }).click();
+		const editor = page.getByRole("textbox", { name: "solution.py" });
+		await expect(editor).toBeVisible();
+		const second = await context.newPage();
+		await second.goto(page.url());
+		const other = second.getByRole("textbox", { name: "solution.py" });
+		await expect(other).toBeVisible();
+		await editor.fill("# newer work\n");
+		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+		await other.fill("# old tab\n");
+		await expect(second.getByRole("alert")).toContainText("another tab");
+		expect(draft(info.project.name, "drop-game")).toBe("# newer work\n");
+		await second.getByRole("button", { name: "Use the newest code" }).click();
+		await expect(other).toContainText("# newer work");
+	});
+
+	test("reloading right after typing keeps the text", async ({ page }) => {
+		await page.goto("/drills/api-client");
+		await page.getByRole("button", { name: "Start the clock" }).click();
+		const editor = page.getByRole("textbox", { name: "solution.py" });
+		await editor.fill("# just typed\n");
+		await page.reload();
+		await expect(editor).toContainText("# just typed");
+	});
+});
+
+test("the results can be read in a short window, and undo survives a tab switch", async ({
+	page,
+}, info) => {
+	test.skip(info.project.name === "mobile", "the phone layout scrolls");
+	await page.setViewportSize({ width: 1024, height: 600 });
+	await page.goto("/drills/batch-pipeline");
+	await page.getByRole("button", { name: "Start the clock" }).click();
+	await page.getByRole("button", { name: "Run the tests" }).click();
+	const results = page.getByRole("region", { name: "Test results" });
+	await expect(results).toBeVisible();
+	expect((await results.boundingBox())?.height).toBeGreaterThan(150);
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollHeight - window.innerHeight,
+		),
+	).toBeLessThanOrEqual(0);
+
+	await page.goto("/drills/bug-hunt");
+	await page.getByRole("button", { name: /Start the clock|Continue/ }).click();
+	const first = page.getByRole("tab").first();
+	const name = (await first.textContent()) ?? "";
+	const editor = page.getByRole("textbox", { name });
+	await editor.press("ControlOrMeta+Home");
+	await editor.pressSequentially("# oops");
+	await page.getByRole("tab").nth(1).click();
+	await first.click();
+	await expect(editor).toContainText("# oops");
+	await editor.press("ControlOrMeta+z");
+	await expect(editor).not.toContainText("# oops");
+});

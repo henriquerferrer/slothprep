@@ -28,6 +28,7 @@
 {"sample": false, "name": "keys added since are gone", "commands": [["set_at", 1, "a", "1"], ["backup", 1], ["set_at", 2, "b", "2"], ["restore", 3, 1], ["keys_at", 3], ["keys_at", 2]], "expected": [null, 1, null, true, ["a"], ["a", "b"]]},
 {"sample": false, "name": "the past survives a restore", "commands": [["set_at", 1, "a", "1"], ["backup", 1], ["set_at", 2, "a", "2"], ["restore", 3, 1], ["get_at", 2, "a"], ["get_at", 3, "a"]], "expected": [null, 1, null, true, "2", "1"]},
 {"sample": false, "name": "expired keys are not saved", "commands": [["set_ttl", 1, "a", "x", 2], ["set_at", 1, "b", "y"], ["backup", 3], ["restore", 9, 3], ["keys_at", 9]], "expected": [null, null, 1, true, ["b"]]},
+{"sample": false, "name": "a backup does not move time", "commands": [["set_at", 1, "a", "1"], ["backup", 9], ["set", "a", "2"], ["get_at", 1, "a"], ["get_at", 0, "a"]], "expected": [null, 1, null, "2", null]},
 {"sample": false, "name": "one backup restored twice", "commands": [["set_ttl", 0, "a", "x", 7], ["backup", 2], ["restore", 10, 2], ["get_at", 14, "a"], ["get_at", 15, "a"], ["restore", 20, 2], ["get_at", 24, "a"], ["get_at", 25, "a"]], "expected": [null, 1, true, "x", null, true, "x", null]}
 ]
 ]

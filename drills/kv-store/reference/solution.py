@@ -37,7 +37,6 @@ class Store:
         return sorted(k for k in self.history if self.entry(time, k))
 
     def backup(self, time):
-        self.now = max(self.now, time)
         saved = {}
         for key in self.keys(time):
             _, value, expires = self.entry(time, key)

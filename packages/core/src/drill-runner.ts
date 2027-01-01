@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { parseExact, sameValue } from "./exact-json";
 
 // Runs a user's Python solution against command rows. Each case gets its own
 // process, so a crash, a hang or leftover state in one cannot affect another.
@@ -15,6 +15,8 @@ export const CaseSchema = z.object({
 	sample: z.boolean(),
 	/** Time limit, for cases that are about being fast enough. */
 	seconds: z.number().positive().max(30).optional(),
+	/** For cases about types: 1.0 is then not accepted for 1. */
+	exact: z.boolean().optional(),
 	commands: z.array(CommandSchema).min(1),
 	expected: z.array(z.json()),
 });
@@ -32,6 +34,8 @@ export const CaseResultSchema = z.object({
 			got: z.json(),
 		})
 		.optional(),
+	/** How many results came back, when that is not one per command. */
+	returned: z.number().int().optional(),
 	error: z.string().optional(),
 	printed: z.string().optional(),
 });
@@ -78,11 +82,12 @@ function runCase(
 	const harness =
 		opts.harness ?? join(import.meta.dirname, "../../../drills/harness.py");
 	const base = { name: c.name, sample: c.sample };
+	const seconds = c.seconds ?? DEFAULT_SECONDS;
 
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			python,
-			["-I", harness, workDir, c.sample ? "sample" : "hidden"],
+			["-I", harness, workDir, c.sample ? "sample" : "hidden", String(seconds)],
 			{
 				cwd: workDir,
 				// Its own process group, so children it starts can be stopped too.
@@ -105,13 +110,10 @@ function runCase(
 				// Already gone.
 			}
 		};
-		const timer = setTimeout(
-			() => {
-				timedOut = true;
-				stop();
-			},
-			(c.seconds ?? DEFAULT_SECONDS) * 1000,
-		);
+		const timer = setTimeout(() => {
+			timedOut = true;
+			stop();
+		}, seconds * 1000);
 		const keep = (chunk: Buffer) => {
 			if (printed.length < MAX_PRINTED) {
 				printed = (printed + chunk.toString("utf8")).slice(0, MAX_PRINTED);
@@ -130,14 +132,26 @@ function runCase(
 			clearTimeout(timer);
 			reject(new PythonMissingError());
 		});
-		child.on("close", () => {
+		// Done when the solution is done. Something it started may live on and
+		// hold the pipes open, so they are not waited for very long.
+		child.on("exit", () => {
 			clearTimeout(timer);
 			stop();
+			const wait = setTimeout(() => {
+				for (const pipe of child.stdio) pipe?.destroy();
+				settle();
+			}, 300);
+			child.on("close", () => {
+				clearTimeout(wait);
+				settle();
+			});
+		});
+		const settle = () => {
 			const shown = c.sample && printed ? { ...base, printed } : base;
 			if (timedOut) return resolve({ ...shown, status: "timeout" });
 			let reply: { got?: unknown[]; crash?: string };
 			try {
-				reply = JSON.parse(result);
+				reply = parseExact(result) as typeof reply;
 			} catch {
 				return resolve({
 					...shown,
@@ -154,13 +168,16 @@ function runCase(
 				const same =
 					index < got.length &&
 					index < c.expected.length &&
-					isDeepStrictEqual(got[index], c.expected[index]);
+					sameValue(got[index], c.expected[index], c.exact ?? false);
 				if (same) continue;
 				return resolve({
 					...shown,
 					status: "wrong",
 					...(c.sample
 						? {
+								...(got.length === c.expected.length
+									? {}
+									: { returned: got.length }),
 								detail: {
 									index,
 									command: c.commands[index] ?? null,
@@ -172,6 +189,6 @@ function runCase(
 				});
 			}
 			resolve({ ...shown, status: "passed" });
-		});
+		};
 	});
 }

@@ -13,7 +13,7 @@ import {
 	syntaxHighlighting,
 } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Text } from "@codemirror/state";
 import {
 	drawSelection,
 	EditorView,
@@ -22,7 +22,7 @@ import {
 	lineNumbers,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // A plain editor on purpose: no completion and no suggestions, as in the room
 // the user is practising for.
@@ -88,55 +88,74 @@ export function CodeEditor({
 	const host = useRef<HTMLDivElement>(null);
 	const latest = useRef({ value, onChange, onRun });
 	latest.current = { value, onChange, onRun };
+	const view = useRef<EditorView>(null);
+	// Each file keeps its own undo history and cursor.
+	const states = useRef(new Map<string, EditorState>());
+	const [lock] = useState(() => new Compartment());
 
 	useEffect(() => {
 		if (!host.current) return;
-		const view = new EditorView({
+		const kept = states.current.get(name);
+		const opened = new EditorView({
 			parent: host.current,
-			state: EditorState.create({
-				doc: latest.current.value,
-				extensions: [
-					keymap.of([
-						{
-							key: "Mod-Enter",
-							run: () => {
-								latest.current.onRun?.();
-								return true;
-							},
-						},
-						...defaultKeymap,
-						...historyKeymap,
-						...searchKeymap,
-						indentWithTab,
-					]),
-					lineNumbers(),
-					history(),
-					drawSelection(),
-					indentOnInput(),
-					bracketMatching(),
-					highlightActiveLine(),
-					search({ top: true }),
-					indentUnit.of("    "),
-					EditorState.tabSize.of(4),
-					EditorState.readOnly.of(readOnly),
-					python(),
-					syntaxHighlighting(colors),
-					theme,
-					EditorView.contentAttributes.of({
-						"aria-label": name,
-						tabindex: "0",
-						spellcheck: "false",
-						autocorrect: "off",
-						autocapitalize: "off",
+			state: kept?.doc.eq(Text.of(latest.current.value.split(/\r?\n/)))
+				? kept
+				: EditorState.create({
+						doc: latest.current.value,
+						extensions: [
+							keymap.of([
+								{
+									key: "Mod-Enter",
+									run: () => {
+										latest.current.onRun?.();
+										return true;
+									},
+								},
+								...defaultKeymap,
+								...historyKeymap,
+								...searchKeymap,
+								indentWithTab,
+							]),
+							lineNumbers(),
+							history(),
+							drawSelection(),
+							indentOnInput(),
+							bracketMatching(),
+							highlightActiveLine(),
+							search({ top: true }),
+							indentUnit.of("    "),
+							EditorState.tabSize.of(4),
+							lock.of([]),
+							python(),
+							syntaxHighlighting(colors),
+							theme,
+							EditorView.contentAttributes.of({
+								"aria-label": name,
+								tabindex: "0",
+								spellcheck: "false",
+								autocorrect: "off",
+								autocapitalize: "off",
+							}),
+							EditorView.updateListener.of((u) => {
+								if (u.docChanged)
+									latest.current.onChange?.(u.state.doc.toString());
+							}),
+						],
 					}),
-					EditorView.updateListener.of((u) => {
-						if (u.docChanged) latest.current.onChange?.(u.state.doc.toString());
-					}),
-				],
-			}),
 		});
-		return () => view.destroy();
-	}, [name, readOnly]);
+		view.current = opened;
+		return () => {
+			states.current.set(name, opened.state);
+			opened.destroy();
+		};
+	}, [name, lock]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new file needs it too
+	useEffect(() => {
+		view.current?.dispatch({
+			effects: lock.reconfigure(EditorState.readOnly.of(readOnly)),
+		});
+	}, [readOnly, name, lock]);
 
 	return <div ref={host} className="h-full min-h-0 overflow-hidden" />;
 }

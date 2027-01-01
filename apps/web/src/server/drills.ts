@@ -1,3 +1,4 @@
+import { DraftStampSchema } from "@slothprep/core/draft-stamp";
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -5,6 +6,7 @@ import { z } from "zod";
 const Id = z.object({ id: z.string().min(1).max(200) });
 const Code = Id.extend({
 	files: z.record(z.string().max(200), z.string().max(200_000)),
+	stamp: DraftStampSchema,
 });
 
 const getDrills = createServerFn({ method: "GET" }).handler(async () => {
@@ -22,7 +24,7 @@ const getDrills = createServerFn({ method: "GET" }).handler(async () => {
 			attempts: mine.length,
 			best: Math.max(0, ...mine.map((a) => a.passed.length)),
 			last: mine[0]?.startedAt ?? null,
-			open: mine.some((a) => !a.finishedAt),
+			open: attempts.current(d.id, mine) !== null,
 		};
 	});
 });
@@ -41,6 +43,7 @@ const getDrill = createServerFn({ method: "GET" })
 			minutes: drill.minutes,
 			levels: drill.levels.map(({ title, minutes }) => ({ title, minutes })),
 			attempts: attempts.list().filter((a) => a.drillId === drill.id),
+			open: attempts.current(drill.id)?.id ?? null,
 		};
 	});
 
@@ -80,18 +83,26 @@ export const startDrill = createServerFn({ method: "POST" })
 		return drillRoom().attempts.start(data.id).id;
 	});
 
+/** Returns why the code was refused, or null. Anything else can be retried. */
 export const saveDraft = createServerFn({ method: "POST" })
 	.validator(Code)
 	.handler(async ({ data }) => {
 		const { drillRoom } = await import("./drills.server");
-		drillRoom().attempts.save(data.id, data.files);
+		const { DraftRefusedError } = await import("@slothprep/core/attempts");
+		try {
+			drillRoom().attempts.save(data.id, data.files, data.stamp);
+			return null;
+		} catch (e) {
+			if (e instanceof DraftRefusedError) return e.message;
+			throw e;
+		}
 	});
 
 export const runTests = createServerFn({ method: "POST" })
 	.validator(Code)
 	.handler(async ({ data }) => {
 		const { drillRoom } = await import("./drills.server");
-		return drillRoom().attempts.run(data.id, data.files);
+		return drillRoom().attempts.run(data.id, data.files, data.stamp);
 	});
 
 export const stopAttempt = createServerFn({ method: "POST" })

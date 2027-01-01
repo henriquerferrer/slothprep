@@ -9,6 +9,7 @@ class Limiter:
         self.is_sliding = False
         self.log = defaultdict(list)  # key -> times that went through
         self.next_sweep = 0
+        self.longest = 0  # the longest window so far
 
     def rule(self, key):
         return self.special.get(key, self.default)
@@ -45,7 +46,7 @@ class Limiter:
         """Drop old data now and then, so the cost per request stays small."""
         if time < self.next_sweep:
             return
-        longest = max(s for _, s in [self.default, *self.special.values()])
+        longest = self.longest
         self.next_sweep = time + longest
         for key in list(self.log):
             # A key's limit may grow later, so keep what the longest window needs.
@@ -62,9 +63,11 @@ def simulate(commands):
     for name, *args in commands:
         if name == "limit":
             limiter.default = tuple(args)
+            limiter.longest = max(limiter.longest, args[1])
             results.append(None)
         elif name == "limit_for":
             limiter.special[args[0]] = tuple(args[1:])
+            limiter.longest = max(limiter.longest, args[2])
             results.append(None)
         elif name == "sliding":
             limiter.is_sliding = True

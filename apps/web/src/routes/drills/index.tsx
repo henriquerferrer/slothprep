@@ -1,4 +1,4 @@
-import { longDate } from "@slothprep/core/dates";
+import { localDay, longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader, Tag } from "#/components/ui";
@@ -37,7 +37,7 @@ function DrillsPage() {
 							</span>
 							{d.last && (
 								<span className="text-muted-foreground text-sm sm:col-span-2">
-									Last practised {longDate(d.last.slice(0, 10))}
+									Last practised {longDate(localDay(d.last))}
 								</span>
 							)}
 						</Link>

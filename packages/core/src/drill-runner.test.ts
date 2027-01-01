@@ -1,8 +1,23 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
 import { type Case, runCases } from "./drill-runner";
+import { parseExact } from "./exact-json";
+
+const HARNESS = fileURLToPath(
+	new URL("../../../drills/harness.py", import.meta.url),
+);
+const alive = (pid: number) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
 
 function workDir(solution: string, extra: Record<string, string> = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "slothprep-drill-"));
@@ -160,6 +175,88 @@ describe("runCases", () => {
 		);
 		expect(r[0]).toMatchObject({ status: "passed" });
 	}, 15_000);
+
+	it("passes a solution that leaves a process behind", async () => {
+		const solution = (how: string) =>
+			`import subprocess\ndef simulate(commands):\n    subprocess.Popen(['sleep', '20']${how})\n    return [c[1] + c[2] for c in commands]\n`;
+		const started = Date.now();
+		const r = await Promise.all(
+			["", ", start_new_session=True"].map((how) =>
+				runCases(workDir(solution(how)), [add]),
+			),
+		);
+		expect(r.flat().map((c) => c.status)).toEqual(["passed", "passed"]);
+		expect(Date.now() - started).toBeLessThan(1900);
+	});
+
+	it("stops a solution whose server is gone", async () => {
+		const dir = workDir(
+			"import os\ndef simulate(c):\n    open('pid', 'w').write(str(os.getpid()))\n    while True: pass\n",
+		);
+		// A server that is killed while the tests run.
+		const server = spawn(process.execPath, [
+			"--input-type=module",
+			"-e",
+			`import { spawn } from "node:child_process";
+			const c = spawn("python3", ["-I", ${JSON.stringify(HARNESS)}, ${JSON.stringify(dir)}, "sample", "1"], { cwd: ${JSON.stringify(dir)}, detached: true, stdio: ["pipe", "ignore", "ignore", "pipe"] });
+			c.stdin.end("[[1]]");`,
+		]);
+		const pid = await vi.waitFor(() => {
+			const text = readFileSync(join(dir, "pid"), "utf8");
+			expect(text).not.toBe("");
+			return Number(text);
+		}, 5000);
+		server.kill("SIGKILL");
+		expect(alive(pid)).toBe(true);
+		await vi.waitFor(() => expect(alive(pid)).toBe(false), {
+			timeout: 5000,
+			interval: 100,
+		});
+	}, 15_000);
+
+	it("keeps 1, 1.0 and large whole numbers apart where a case asks for it", async () => {
+		const [exact] = parseExact(
+			'[{"name":"n","sample":true,"exact":true,"commands":[["x",1.0],["x",1180591620717411303424],["x",1]],"expected":[1.0,1180591620717411303424,1]}]',
+		) as Case[];
+		if (!exact) throw new Error("no case");
+		const status = async (code: string, c: Case = exact) =>
+			(await runCases(workDir(`def simulate(cs):\n    ${code}\n`), [c]))[0];
+		expect((await status("return [c[1] for c in cs]"))?.status).toBe("passed");
+		expect((await status("return [1, 2**70, 1]"))?.detail).toMatchObject({
+			index: 0,
+			got: 1,
+		});
+		expect((await status("return [1.0, float(2**70), 1]"))?.detail?.index).toBe(
+			1,
+		);
+		// Elsewhere 1.0 is as good as 1, but a wrong large number is still wrong.
+		const loose = { ...exact, exact: false };
+		expect((await status("return [1, 2**70, 1.0]", loose))?.status).toBe(
+			"passed",
+		);
+		expect((await status("return [1, 2**70 + 1, 1]", loose))?.status).toBe(
+			"wrong",
+		);
+	});
+
+	it("says how many results are missing", async () => {
+		const r = await runCases(workDir("def simulate(c):\n    return []\n"), [
+			add,
+		]);
+		expect(r[0]).toMatchObject({ status: "wrong", returned: 0 });
+	});
+
+	it("says so when a result is not a finite number or not plain data", async () => {
+		const error = async (value: string) =>
+			(
+				await runCases(workDir(`def simulate(c):\n    return [${value}]\n`), [
+					hidden,
+				])
+			)[0]?.error;
+		expect(await error("float('nan')")).toContain("nan or inf");
+		expect(await error("float('inf')")).toContain("nan or inf");
+		expect(await error("{1, 2}")).toContain("plain data");
+	});
 
 	it("explains when Python is not installed", async () => {
 		await expect(

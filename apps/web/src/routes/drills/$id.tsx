@@ -1,4 +1,4 @@
-import { clock, longDate } from "@slothprep/core/dates";
+import { clock, localDay, longDate } from "@slothprep/core/dates";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { NotFound } from "#/components/not-found";
@@ -21,7 +21,6 @@ function DrillPage() {
 			navigate({ to: "/drills/attempts/$id", params: { id: attempt } }),
 	});
 	if (!drill) return <NotFound what="drill" />;
-	const open = drill.attempts.some((a) => !a.finishedAt);
 	return (
 		<>
 			<PageHeader
@@ -29,7 +28,7 @@ function DrillPage() {
 				lead={drill.summary}
 				actions={
 					<Button onClick={() => start.mutate()} disabled={start.isPending}>
-						{open ? "Continue" : "Start the clock"}
+						{drill.open ? "Continue" : "Start the clock"}
 					</Button>
 				}
 			/>
@@ -66,12 +65,14 @@ function DrillPage() {
 										className="flex min-h-11 flex-wrap justify-between gap-x-4 py-3 hover:bg-lichen/50"
 									>
 										<span className="font-semibold">
-											{longDate(a.startedAt.slice(0, 10))}
+											{longDate(localDay(a.startedAt))}
 										</span>
 										<span className="tabular text-muted-foreground">
 											{a.finishedAt
 												? `${a.passed.length} of ${drill.levels.length} levels in ${clock(a.passed.reduce((n, p) => n + p.seconds, 0))}`
-												: "In progress"}
+												: a.id === drill.open
+													? "In progress"
+													: "Not finished"}
 										</span>
 									</Link>
 								</li>

@@ -5,14 +5,22 @@ import type { PublicDrill } from "@slothprep/core/drills";
 import { pythonLiteral } from "@slothprep/core/python-literal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CodeEditor } from "#/components/code-editor";
 import { Markdown } from "#/components/markdown";
 import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
 import { Button, ErrorNote } from "#/components/ui";
-import { runTests, saveDraft, stopAttempt } from "#/server/drills";
+import { openDraft, useDraftState } from "#/lib/draft";
+import { runTests, stopAttempt } from "#/server/drills";
 import { Results } from "./results";
+
+const SAVING = {
+	typing: "",
+	saved: "Saved",
+	failed: "Not saved. Trying again. Keep this page open.",
+	refused: "Not saved",
+} as const;
 
 export function DrillRoom({
 	attempt,
@@ -26,14 +34,25 @@ export function DrillRoom({
 	now: string;
 }) {
 	const client = useQueryClient();
-	const { files, edit, state } = useDraft(attempt.id, opened);
+	const [draft] = useState(() => openDraft(attempt.id, opened, attempt.draft));
+	const saving = useDraftState(draft);
 	const [file, setFile] = useState(Object.keys(opened)[0] ?? "");
 	const [stopping, setStopping] = useState(false);
 	const [last, setLast] = useState<CaseResult[] | null>(null);
 
+	const shown = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (last) shown.current?.scrollIntoView({ block: "nearest" });
+	}, [last]);
+
 	const refresh = () => client.invalidateQueries({ queryKey: ["drills"] });
 	const run = useMutation({
-		mutationFn: () => runTests({ data: { id: attempt.id, files: files() } }),
+		mutationFn: async () => {
+			const { data, arrived } = draft.take();
+			const result = await runTests({ data });
+			arrived();
+			return result;
+		},
 		onSuccess: async ({ results }) => {
 			setLast(results);
 			await refresh();
@@ -41,7 +60,7 @@ export function DrillRoom({
 	});
 	const stop = useMutation({
 		mutationFn: async () => {
-			await saveDraft({ data: { id: attempt.id, files: files() } });
+			await draft.save();
 			await stopAttempt({ data: { id: attempt.id } });
 		},
 		onSuccess: refresh,
@@ -73,12 +92,12 @@ export function DrillRoom({
 					/>
 				</div>
 			</header>
-			<div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(20rem,2fr)_3fr] lg:pb-6">
+			<div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(20rem,2fr)_3fr] lg:grid-rows-[minmax(0,1fr)] lg:pb-6">
 				<section
 					aria-label="Brief"
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
 					tabIndex={0}
-					className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-4"
+					className="relative min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-4"
 				>
 					<h2 className="pb-2 font-bold text-xl">
 						Level {attempt.level}: {level.title}
@@ -99,18 +118,20 @@ export function DrillRoom({
 						</Fold>
 					))}
 				</section>
-				<div className="flex min-w-0 flex-col gap-4 lg:min-h-0">
+				<div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto">
 					<Tabs
 						label="Files"
 						tabs={Object.keys(opened).map((f) => ({ id: f, label: f }))}
 						value={file}
 						onChange={setFile}
-						className="flex h-[60dvh] min-h-64 flex-col lg:h-auto lg:flex-1"
+						className="flex h-[60dvh] min-h-64 flex-col lg:h-auto lg:flex-1 lg:shrink-0"
 					>
 						<CodeEditor
 							name={file}
-							value={files()[file] ?? ""}
-							onChange={(text) => edit(file, text)}
+							value={draft.files[file] ?? ""}
+							onChange={(text) => draft.edit(file, text)}
+							// Passing these tests ends the attempt, and later typing with it.
+							readOnly={run.isPending && attempt.level === drill.levels.length}
 							onRun={go}
 						/>
 					</Tabs>
@@ -123,7 +144,7 @@ export function DrillRoom({
 							⌘ Enter. Press Escape, then Tab, to leave the editor.
 						</span>
 						<span className="ml-auto text-muted-foreground text-sm">
-							{state}
+							{SAVING[saving]}
 						</span>
 						{stopping ? (
 							<Button
@@ -139,7 +160,15 @@ export function DrillRoom({
 							</Button>
 						)}
 					</div>
-					{(run.error ?? stop.error) && (
+					{saving === "refused" && (
+						<div className="grid justify-items-start gap-3">
+							<ErrorNote>{draft.refusal}</ErrorNote>
+							<Button variant="quiet" onClick={() => window.location.reload()}>
+								Use the newest code
+							</Button>
+						</div>
+					)}
+					{(run.error ?? stop.error) && saving !== "refused" && (
 						<ErrorNote>{(run.error ?? stop.error)?.message}</ErrorNote>
 					)}
 					<div role="status">
@@ -153,7 +182,11 @@ export function DrillRoom({
 							</p>
 						)}
 					</div>
-					{last && <Results results={last} />}
+					{last && (
+						<div ref={shown} className="scroll-mb-24 lg:shrink-0">
+							<Results results={last} />
+						</div>
+					)}
 				</div>
 			</div>
 		</div>
@@ -220,48 +253,11 @@ function useElapsed(since: string, now: string) {
 	const offset = useRef<number | null>(null);
 	const [at, setAt] = useState(() => Date.parse(now));
 	useEffect(() => {
-		offset.current ??= Date.parse(now) - Date.now();
+		offset.current = Date.parse(now) - Date.now();
 		const tick = () => setAt(Date.now() + (offset.current ?? 0));
 		tick();
 		const timer = setInterval(tick, 1000);
 		return () => clearInterval(timer);
 	}, [now]);
 	return Math.max(0, (at - Date.parse(since)) / 1000);
-}
-
-/** The code being written. Saved shortly after typing stops. */
-function useDraft(id: string, opened: Files) {
-	const files = useRef(opened);
-	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const [state, setState] = useState("");
-
-	const save = useCallback(async () => {
-		clearTimeout(timer.current);
-		timer.current = undefined;
-		const sent = files.current;
-		try {
-			await saveDraft({ data: { id, files: sent } });
-			if (files.current === sent) setState("Saved");
-		} catch {
-			setState("Not saved. Keep this page open.");
-		}
-	}, [id]);
-
-	useEffect(
-		() => () => {
-			if (timer.current) void save();
-		},
-		[save],
-	);
-
-	return {
-		files: () => files.current,
-		state,
-		edit: (path: string, text: string) => {
-			files.current = { ...files.current, [path]: text };
-			setState("");
-			clearTimeout(timer.current);
-			timer.current = setTimeout(save, 600);
-		},
-	};
 }

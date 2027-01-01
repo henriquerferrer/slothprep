@@ -1,5 +1,5 @@
 import type { Attempt, Files } from "@slothprep/core/attempts";
-import { clock, longDate } from "@slothprep/core/dates";
+import { clock, localDay, longDate } from "@slothprep/core/dates";
 import type { PublicDrill, SourceFile } from "@slothprep/core/drills";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -39,7 +39,7 @@ export function DrillReview({
 		<>
 			<PageHeader
 				title={drill.title}
-				lead={`${complete ? "All levels passed" : `Stopped at level ${attempt.level} of ${drill.levels.length}`}, ${longDate(attempt.startedAt.slice(0, 10))}`}
+				lead={`${complete ? "All levels passed" : `Stopped at level ${attempt.level} of ${drill.levels.length}`}, ${longDate(localDay(attempt.startedAt))}`}
 				actions={
 					<Link
 						to="/drills/$id"

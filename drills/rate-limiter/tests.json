@@ -17,6 +17,7 @@
 {"sample": false, "name": "changed while in use", "commands": [["limit", 2, 10], ["sliding"], ["allow", 1, "a"], ["allow", 2, "a"], ["limit_for", "a", 3, 10], ["allow", 3, "a"], ["allow", 4, "a"], ["limit_for", "a", 1, 10], ["allow", 12, "a"], ["allow", 13, "a"], ["wait", 13, "a"]], "expected": [null, null, true, true, null, true, false, null, false, true, 10]},
 {"sample": false, "name": "blocked", "commands": [["limit", 2, 10], ["limit_for", "a", 0, 10], ["allow", 1, "a"], ["wait", 1, "a"], ["allow", 1, "b"]], "expected": [null, null, false, null, true]},
 {"sample": false, "name": "keys that still matter", "commands": [["limit", 2, 10], ["sliding"], ["allow", 1, "a"], ["allow", 5, "b"], ["tracked", 5], ["tracked", 10], ["tracked", 11], ["tracked", 15]], "expected": [null, null, true, true, 2, 2, 1, 0]},
+{"sample": false, "name": "a window that was wide before", "commands": [["limit", 5, 5], ["sliding"], ["limit_for", "a", 1, 100], ["allow", 0, "x"], ["allow", 99, "a"], ["limit_for", "a", 1, 5], ["allow", 105, "b"], ["limit_for", "a", 1, 100], ["allow", 106, "a"]], "expected": [null, null, null, true, true, null, true, null, false]},
 {"sample": false, "name": "a wider window counts earlier requests", "commands": [["limit", 1, 5], ["sliding"], ["allow", 1, "a"], ["allow", 4, "a"], ["limit_for", "a", 1, 20], ["wait", 4, "a"], ["tracked", 20], ["tracked", 21]], "expected": [null, null, true, false, null, 17, 1, 0]}
 ]
 ]
