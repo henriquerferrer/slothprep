@@ -52,8 +52,12 @@ const CLOSED =
 export function parseActiveInterviews(text: string): Interview[] {
 	return firstTable(contentLines(text)).flatMap((r) => {
 		const when = r["date/time"] ?? r.date ?? "";
-		const m = /(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(when);
-		const at = m ? (m[2] ? `${m[1]}T${m[2]}` : (m[1] ?? null)) : null;
+		const m = /(\d{4}-\d{2}-\d{2})(?:[ T]+(\d{1,2}:\d{2}))?/.exec(when);
+		const at = m
+			? m[2]
+				? `${m[1]}T${m[2].padStart(5, "0")}`
+				: (m[1] ?? null)
+			: null;
 		const row = InterviewSchema.safeParse({
 			company: r.company ?? "",
 			role: r.role ?? "",

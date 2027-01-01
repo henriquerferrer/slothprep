@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Empty, PageHeader, Section, Tag } from "#/components/ui";
+import { Empty, PageHeader, Section, statusTone, Tag } from "#/components/ui";
+import { pageTitle } from "#/lib/page";
 import { companiesQuery } from "#/server/workspace";
 
 export const Route = createFileRoute("/companies/")({
@@ -8,6 +9,7 @@ export const Route = createFileRoute("/companies/")({
 		context.connected
 			? context.queryClient.ensureQueryData(companiesQuery)
 			: undefined,
+	head: () => pageTitle("Companies"),
 	component: Companies,
 });
 
@@ -44,7 +46,9 @@ function Companies() {
 									<span className="text-muted-foreground">{c.role}</span>
 								</span>
 								<span className="flex flex-wrap items-center gap-2">
-									{c.status && <Tag tone="good">{c.status}</Tag>}
+									{c.status && (
+										<Tag tone={statusTone(c.status)}>{c.status}</Tag>
+									)}
 									{c.rounds === null ? (
 										<Tag tone="gap">No prep file</Tag>
 									) : (

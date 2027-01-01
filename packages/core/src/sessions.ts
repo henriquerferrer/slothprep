@@ -45,7 +45,7 @@ export type Session = z.output<typeof SessionSchema>;
 const normalBreaks = (s: string) => s.replace(/\r\n|[\r\u2028\u2029]/g, "\n");
 
 const MARKER =
-	/^(\\*)(## Q\d|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:)/;
+	/^(\\*)(##\s|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:)/;
 // A backslash keeps spoken or pasted text that looks like a marker as text.
 const escapeMarkers = (s: string) =>
 	s
@@ -57,7 +57,7 @@ const unescapeMarkers = (s: string) =>
 		.split("\n")
 		.map((l) =>
 			l.replace(
-				/^\\(\\*(?:## Q\d|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:))/,
+				/^\\(\\*(?:##\s|\*\*Interviewer:\*\*|\*\*Candidate:\*\*|<!-- competency:))/,
 				"$1",
 			),
 		)
@@ -114,6 +114,11 @@ export function parseSession(text: string): Session {
 			into = notes;
 			if (notes.at(-1)?.trim()) notes.push("");
 			continue;
+		}
+		if (/^##\s/.test(line) && turns.length > 0) {
+			// Another section, such as a debrief: not part of the last answer.
+			into = notes;
+			if (notes.at(-1)?.trim()) notes.push("");
 		}
 		let turn = turns.at(-1);
 		if (!turn) {

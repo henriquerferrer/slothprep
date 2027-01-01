@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { TimeRuler } from "#/components/time-ruler";
 import { Empty, PageHeader, Section, Tag } from "#/components/ui";
+import { pageTitle } from "#/lib/page";
 import { storiesQuery } from "#/server/workspace";
 
 export const Route = createFileRoute("/stories/")({
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/stories/")({
 		context.connected
 			? context.queryClient.ensureQueryData(storiesQuery)
 			: undefined,
+	head: () => pageTitle("Stories"),
 	component: Stories,
 });
 
@@ -56,7 +58,9 @@ function Stories() {
 									</Link>
 									<div className="flex flex-wrap gap-1.5 pt-1 pb-4">
 										{s.tags.map((t) => (
-											<Tag key={t}>{t}</Tag>
+											<Tag wrap key={t}>
+												{t}
+											</Tag>
 										))}
 									</div>
 									<TimeRuler
@@ -77,7 +81,7 @@ function Stories() {
 						}
 					>
 						<section
-							className="overflow-x-auto"
+							className="relative overflow-x-auto"
 							aria-label="Coverage"
 							// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region has to be reachable by keyboard
 							tabIndex={0}
@@ -85,7 +89,10 @@ function Stories() {
 							<table className="w-full border-collapse text-left">
 								<thead>
 									<tr className="align-bottom">
-										<th scope="col" className="py-2 pr-4 font-semibold">
+										<th
+											scope="col"
+											className="sticky left-0 bg-background py-2 pr-4 font-semibold"
+										>
 											Competency
 										</th>
 										{data.stories.map((s) => (
@@ -102,7 +109,10 @@ function Stories() {
 								<tbody>
 									{data.coverage.map((c) => (
 										<tr key={c.id} className="h-11 border-t">
-											<th scope="row" className="pr-4 font-normal">
+											<th
+												scope="row"
+												className="sticky left-0 bg-background pr-4 font-normal"
+											>
 												{c.label}
 											</th>
 											{c.storyIds.length === 0 ? (

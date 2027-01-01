@@ -11,7 +11,7 @@ import {
 	useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 import { NotFound } from "#/components/not-found";
 import { TimeRuler } from "#/components/time-ruler";
@@ -24,6 +24,8 @@ import {
 	PageHeader,
 	Section,
 } from "#/components/ui";
+import { announce } from "#/lib/announce";
+import { pageTitle, problemText } from "#/lib/page";
 import { saveStory, storyQuery } from "#/server/workspace";
 import { storyText } from "./index";
 
@@ -33,6 +35,12 @@ export const Route = createFileRoute("/stories/$id")({
 		context.connected
 			? context.queryClient.ensureQueryData(storyQuery(params.id))
 			: undefined,
+	head: ({ loaderData, match }) =>
+		pageTitle(
+			loaderData
+				? `${match.search.edit ? "Edit: " : ""}${loaderData.story.title}`
+				: "Story",
+		),
 	component: StoryPage,
 });
 
@@ -45,6 +53,15 @@ const PARTS = [
 	["result", "Result"],
 	["reflection", "Reflection"],
 ] as const;
+
+const FIELD_LABEL = {
+	...(Object.fromEntries(PARTS) as Record<(typeof PARTS)[number][0], string>),
+	anchors: "Anchors",
+	firstLine: "First line",
+	lastLine: "Last line",
+	doNotClaim: "Do not claim",
+	tags: "Best for questions about",
+};
 
 function StoryPage() {
 	const { id } = Route.useParams();
@@ -161,11 +178,28 @@ function Edit({ story, version }: Opened) {
 		onSuccess: async (result) => {
 			if (!result.saved) return;
 			await client.invalidateQueries({ queryKey: ["files"] });
-			await navigate({ search: {}, ignoreBlocker: true });
+			await navigate({
+				params: { id: result.id },
+				search: {},
+				ignoreBlocker: true,
+			});
+			announce("Story saved");
 		},
 	});
 	// Set when this story was changed by another program since it was opened.
-	const conflict = save.data?.saved === false ? save.data.version : null;
+	const conflict = save.data?.saved === false ? save.data : null;
+	const replaced = Object.entries(save.variables?.patch ?? {}).flatMap(
+		([key]) => {
+			const field = key as keyof typeof FIELD_LABEL;
+			const now = conflict?.story[field];
+			return now === undefined ||
+				JSON.stringify(now) === JSON.stringify(story[field])
+				? []
+				: [{ label: FIELD_LABEL[field], now: [now].flat().join("\n") }];
+		},
+	);
+	// Where the reader was, to go back there when they decide to stay.
+	const lastField = useRef<HTMLElement | null>(null);
 
 	function submit(form: FormData) {
 		const text = (k: string) => String(form.get(k) ?? "").trim();
@@ -191,7 +225,7 @@ function Edit({ story, version }: Opened) {
 					JSON.stringify(v) !== JSON.stringify(story[k as keyof typeof next]),
 			),
 		);
-		save.mutate({ patch, version: conflict ?? version });
+		save.mutate({ patch, version: conflict?.version ?? version });
 	}
 
 	return (
@@ -199,7 +233,10 @@ function Edit({ story, version }: Opened) {
 			<PageHeader title={story.title} lead="Saved to your story bank file." />
 			<form
 				className="grid max-w-2xl gap-6"
-				onInput={() => setDirty(true)}
+				onInput={(e) => {
+					setDirty(true);
+					lastField.current = e.target as HTMLElement;
+				}}
 				onSubmit={(e) => {
 					e.preventDefault();
 					submit(new FormData(e.currentTarget));
@@ -262,12 +299,29 @@ function Edit({ story, version }: Opened) {
 						className={inputClass}
 					/>
 				</Field>
-				{save.error && <ErrorNote>{save.error.message}</ErrorNote>}
+				{save.error && <ErrorNote>{problemText(save.error)}</ErrorNote>}
 				{conflict && (
 					<ErrorNote>
 						This story changed in another program since you opened it. Saving
 						replaces only the fields you edited here.
 					</ErrorNote>
+				)}
+				{replaced.length > 0 && (
+					<section aria-label="In the file now" className="grid gap-3">
+						<p className="font-semibold">
+							Your version would replace this text in the file:
+						</p>
+						<dl className="grid gap-3">
+							{replaced.map((r) => (
+								<div key={r.label}>
+									<dt className="text-muted-foreground">{r.label}</dt>
+									<dd className="whitespace-pre-line">
+										{r.now || "Nothing. It was removed."}
+									</dd>
+								</div>
+							))}
+						</dl>
+					</section>
 				)}
 				{blocker.status === "blocked" && (
 					<div
@@ -277,7 +331,14 @@ function Edit({ story, version }: Opened) {
 					>
 						<p className="font-bold">Your edits are not saved.</p>
 						<div className="flex flex-wrap gap-3">
-							<Button type="button" autoFocus onClick={blocker.reset}>
+							<Button
+								type="button"
+								autoFocus
+								onClick={() => {
+									blocker.reset();
+									lastField.current?.focus();
+								}}
+							>
 								Keep editing
 							</Button>
 							<Button type="button" variant="quiet" onClick={blocker.proceed}>

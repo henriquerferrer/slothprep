@@ -2,6 +2,7 @@ import { longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { buttonClass, Empty, PageHeader, Section, Tag } from "#/components/ui";
+import { midSentence, pageTitle, sentence } from "#/lib/page";
 import { todayQuery } from "#/server/workspace";
 
 export const Route = createFileRoute("/")({
@@ -9,6 +10,7 @@ export const Route = createFileRoute("/")({
 		context.connected
 			? context.queryClient.ensureQueryData(todayQuery)
 			: undefined,
+	head: () => pageTitle("Today"),
 	component: Today,
 });
 
@@ -27,14 +29,16 @@ function Today() {
 			<PageHeader
 				title={
 					next
-						? `${next.company}, ${next.round.toLowerCase()}`
+						? [next.company, midSentence(next.round)].filter(Boolean).join(", ")
 						: "No interview is booked"
 				}
 				lead={
 					next ? (
 						<>
-							{whenLabel(next.inDays)}, on {longDate(next.at)}.{" "}
-							{next.notes && `${next.notes}.`}
+							{next.at && next.inDays !== null
+								? `${whenLabel(next.inDays)}, on ${longDate(next.at)}.`
+								: `${next.when ? sentence(next.when) : "No date yet."} Write the date as 2027-03-04 15:00 to have it counted down.`}{" "}
+							{next.notes && sentence(next.notes)}
 						</>
 					) : (
 						"Practise the basics until one is. Interviews appear here from data/active-interviews.md."
@@ -42,13 +46,17 @@ function Today() {
 				}
 				actions={
 					next && (
-						<Link
-							to="/companies/$slug"
-							params={{ slug: next.slug }}
-							className={buttonClass()}
-						>
-							Open {next.company} prep
-						</Link>
+						<>
+							{!next.hasPrep && <Tag tone="gap">No prep file</Tag>}
+							<Link
+								to="/companies/$slug"
+								params={{ slug: next.slug }}
+								className={buttonClass()}
+							>
+								Open {next.company}
+								{next.hasPrep && " prep"}
+							</Link>
+						</>
 					)
 				}
 			/>
@@ -57,18 +65,19 @@ function Today() {
 				<Section title="After that">
 					<ul className="divide-y border-y">
 						{later.map((i) => (
-							<li key={`${i.slug}-${i.at}`}>
+							<li key={`${i.slug}-${i.round}-${i.when}`}>
 								<Link
 									to="/companies/$slug"
 									params={{ slug: i.slug }}
 									className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 hover:bg-lichen/50"
 								>
 									<span>
-										<strong>{i.company}</strong>, {i.round.toLowerCase()}
+										<strong>{i.company}</strong>
+										{i.round && `, ${midSentence(i.round)}`}
 									</span>
 									<span className="flex items-center gap-3 text-muted-foreground">
 										{!i.hasPrep && <Tag tone="gap">No prep file</Tag>}
-										{longDate(i.at)}
+										{i.at ? longDate(i.at) : i.when || "No date yet"}
 									</span>
 								</Link>
 							</li>

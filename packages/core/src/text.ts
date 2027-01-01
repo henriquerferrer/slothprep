@@ -58,9 +58,9 @@ export function tableCells(line: string): string[] {
 	return line
 		.trim()
 		.replace(/^\|/, "")
-		.replace(/\|$/, "")
-		.split("|")
-		.map((c) => c.trim());
+		.replace(/(?<!\\)\|$/, "")
+		.split(/(?<!\\)\|/)
+		.map((c) => c.trim().replaceAll("\\|", "|"));
 }
 
 const isSeparator = (cells: string[]) => cells.every((c) => /^:?-+:?$/.test(c));
@@ -78,10 +78,17 @@ export function firstTable(lines: string[]): Record<string, string>[] {
 	return block
 		.slice(1)
 		.map(tableCells)
-		.filter((cells) => !isSeparator(cells) && cells.length === header.length)
-		.map((cells) =>
-			Object.fromEntries(header.map((name, i) => [name, cells[i] ?? ""])),
-		);
+		.filter((cells) => !isSeparator(cells))
+		.map((cells) => {
+			// A stray pipe makes one cell too many: it belongs to the last column.
+			const last = cells.slice(header.length - 1).join(" | ");
+			return Object.fromEntries(
+				header.map((name, i) => [
+					name,
+					(i === header.length - 1 ? last : cells[i]) ?? "",
+				]),
+			);
+		});
 }
 
 /** `**Label:** value` lines, first one wins, keyed by label. */
@@ -99,20 +106,38 @@ export interface Section {
 	body: string;
 }
 
-/** Split on headings of exactly `level`, keeping text before the first. */
+interface Part {
+	title: string;
+	/** Content lines, for reading fields. */
+	lines: string[];
+	/** The same lines as written, for showing. */
+	raw: string[];
+}
+
+/**
+ * Split on headings of exactly `level`, keeping text before the first. `source`
+ * is the unfiltered text the content lines came from.
+ */
 export function splitSections(
 	lines: string[],
 	level: number,
-): { intro: string[]; sections: { title: string; lines: string[] }[] } {
+	source: string[] = lines,
+): { intro: string[]; rawIntro: string[]; sections: Part[] } {
 	const re = new RegExp(`^#{${level}}\\s+(.*)$`);
 	const intro: string[] = [];
-	const sections: { title: string; lines: string[] }[] = [];
-	for (const line of lines) {
+	const rawIntro: string[] = [];
+	const sections: Part[] = [];
+	lines.forEach((line, i) => {
 		const m = re.exec(line);
-		if (m) sections.push({ title: (m[1] ?? "").trim(), lines: [] });
-		else (sections.at(-1)?.lines ?? intro).push(line);
-	}
-	return { intro, sections };
+		if (m) {
+			sections.push({ title: (m[1] ?? "").trim(), lines: [], raw: [] });
+			return;
+		}
+		const part = sections.at(-1);
+		(part?.lines ?? intro).push(line);
+		(part?.raw ?? rawIntro).push(source[i] ?? "");
+	});
+	return { intro, rawIntro, sections };
 }
 
 /** "Interview Intel: Acme — Engineer" to its two halves. */

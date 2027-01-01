@@ -3,6 +3,7 @@ import {
 	boldFields,
 	contentLines,
 	splitCompanyRole,
+	splitLines,
 	splitSections,
 } from "./text";
 
@@ -64,7 +65,11 @@ export function parsePrep(text: string): Prep {
 	const titleLine =
 		lines.find((l) => /^#\s+/.test(l))?.replace(/^#\s+/, "") ?? "";
 	const { company, role } = splitCompanyRole(titleLine);
-	const { intro, sections } = splitSections(lines, 2);
+	const { intro, rawIntro, sections } = splitSections(
+		lines,
+		2,
+		splitLines(text),
+	);
 	const head = boldFields(intro);
 
 	const rounds = splitSections(lines, 3).sections.flatMap((s) => {
@@ -110,6 +115,14 @@ export function parsePrep(text: string): Prep {
 		];
 	});
 
+	const process =
+		sections.find((s) => /^Process Overview/i.test(s.title))?.lines ?? [];
+	// The title and the header fields are shown in their own form.
+	const before = rawIntro
+		.filter((l) => !/^#\s/.test(l) && !/^\s*\*\*[^*]+:\*\*/.test(l))
+		.join("\n")
+		.trim();
+
 	const report = /\[?0*(\d+)\]?/.exec(head.Report ?? "");
 	return PrepSchema.parse({
 		company: company || titleLine,
@@ -118,13 +131,16 @@ export function parsePrep(text: string): Prep {
 		researched: orNull(head.Researched),
 		reportNumber: report ? Number(report[1]) : null,
 		process: boldFields(
-			sections.find((s) => /^Process Overview/i.test(s.title))?.lines ?? [],
+			process.slice(0, process.findIndex((l) => /^###/.test(l)) >>> 0),
 		),
 		rounds,
 		checklist,
-		sections: sections.map((s) => ({
-			title: s.title,
-			body: s.lines.join("\n").trim(),
-		})),
+		sections: [
+			...(before ? [{ title: "Before the first heading", body: before }] : []),
+			...sections.map((s) => ({
+				title: s.title,
+				body: s.raw.join("\n").trim(),
+			})),
+		],
 	});
 }

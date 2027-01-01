@@ -130,3 +130,56 @@ describe("parseActiveInterviews", () => {
 		expect(tbd[0]).toMatchObject({ at: null, when: "next week" });
 	});
 });
+
+describe("tables edited by hand", () => {
+	const table = (row: string) =>
+		`| Company | Role | Round | Date/Time | Status | Notes |\n|---|---|---|---|---|---|\n${row}\n`;
+
+	it("reads an escaped pipe, and a row with its last cells missing", () => {
+		expect(
+			parseActiveInterviews(
+				table("| A | B | C | 2099-01-01 | scheduled | bring id \\| laptop |"),
+			)[0]?.notes,
+		).toBe("bring id | laptop");
+		expect(
+			parseActiveInterviews(table("| A | B | C | 2099-01-01 |"))[0],
+		).toMatchObject({ company: "A", at: "2099-01-01", status: "", open: true });
+	});
+
+	it("keeps the rest of a row that has one cell too many", () => {
+		expect(
+			parseActiveInterviews(
+				table("| A | B | C | 2099-01-01 | scheduled | id | laptop |"),
+			)[0]?.notes,
+		).toBe("id | laptop");
+	});
+
+	it("reads a time with a one-digit hour", () => {
+		expect(
+			parseActiveInterviews(table("| A | B | C | 2099-03-04 9:30 | | |"))[0]
+				?.at,
+		).toBe("2099-03-04T09:30");
+	});
+});
+
+describe("prep files edited by hand", () => {
+	const text =
+		"# Interview Intel: A — B\n\n**Report:** [001]\n\nRead this first.\n\n## Process Overview\n\n- **Rounds:** 3\n\n### Round 1: Screen\n- **Duration:** 30 min\n\n## Technical notes\n\nKnow this loop:\n\n```py\n## not a heading\nfor x in y: pass\n```\n\nAfter it. <!-- hidden -->\n";
+
+	it("keeps code blocks and the text before the first heading", () => {
+		const prep = parsePrep(text);
+		expect(prep.sections.map((s) => s.title)).toEqual([
+			"Before the first heading",
+			"Process Overview",
+			"Technical notes",
+		]);
+		expect(prep.sections[0]?.body).toBe("Read this first.");
+		expect(prep.sections[2]?.body).toBe(
+			"Know this loop:\n\n```py\n## not a heading\nfor x in y: pass\n```\n\nAfter it. <!-- hidden -->",
+		);
+	});
+
+	it("does not read a round's details as the process", () => {
+		expect(parsePrep(text).process).toEqual({ Rounds: "3" });
+	});
+});

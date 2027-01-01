@@ -1,5 +1,6 @@
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import { problemText } from "#/lib/page";
 import { Button, ErrorNote, PageHeader } from "./ui";
 
 export function LoadError({ error, reset }: ErrorComponentProps) {
@@ -8,9 +9,7 @@ export function LoadError({ error, reset }: ErrorComponentProps) {
 	return (
 		<>
 			<PageHeader title="This page could not be loaded" />
-			<ErrorNote>
-				{error instanceof Error ? error.message : "Something went wrong."}
-			</ErrorNote>
+			<ErrorNote>{problemText(error)}</ErrorNote>
 			<Button
 				variant="quiet"
 				className="mt-4"

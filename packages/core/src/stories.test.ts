@@ -227,6 +227,67 @@ describe("updateStory never damages the rest of the bank", () => {
 		);
 	});
 
+	it("reads a field that runs on over several lines, and replaces all of it", () => {
+		const text = `### S\n${A} a\n**R (Result):** Errors fell by half and\nthe team kept the alerts.\n\nA loose note.\n`;
+		expect(parseStoryBank(text).stories[0]?.result).toBe(
+			"Errors fell by half and the team kept the alerts.",
+		);
+		expect(updateStory(text, "s", { result: "Fell by 52%." })).toBe(
+			`### S\n${A} a\n**R (Result):** Fell by 52%.\n\nA loose note.\n`,
+		);
+		expect(updateStory(text, "s", { result: "" })).toBe(
+			`### S\n${A} a\n\nA loose note.\n`,
+		);
+		expect(updateStory(text, "s", { action: "b" })).toBe(
+			text.replace(`${A} a`, `${A} b`),
+		);
+	});
+
+	it("does not take a list or another label for the rest of a field", () => {
+		const text = `### S\n${A} a\n- a point\n**R (Result):** r\n**Mood:** good\n> quoted\n`;
+		const story = parseStoryBank(text).stories[0];
+		expect([story?.action, story?.result]).toEqual(["a", "r"]);
+	});
+
+	it("keeps a field that holds an unusual line separator", () => {
+		const text = `### S\n${A} one\u2028two\n`;
+		expect(parseStoryBank(text).stories[0]?.action).toBe("one\u2028two");
+		const next = updateStory(text, "s", { action: "three" });
+		expect(next).toBe(`### S\n${A} three\n`);
+	});
+
+	it("adds a field although a comment far above was never closed", () => {
+		const text = `<!-- old\n\n### S\n${A} a\n\n### B\n${A} b\n`;
+		expect(updateStory(text, "s", { firstLine: "Hi." })).toContain(
+			`${A} a\n**First line:** Hi.\n\n### B`,
+		);
+	});
+
+	it("takes the first of two lines with the same label, as career-ops does", () => {
+		const text = `### S\n${A} first\n${A} second\n`;
+		expect(parseStoryBank(text).stories[0]?.action).toBe("first");
+	});
+
+	it("refuses an edit whose result reads differently from what was asked", () => {
+		// The comment opens inside the story, so a line added after it is hidden.
+		const text = `### S\n${A} a\n**R (Result):** r <!-- open\n\n### B\n${A} b\n`;
+		let next = text;
+		try {
+			next = updateStory(text, "s", { firstLine: "Hi." });
+		} catch {
+			return;
+		}
+		const [s, b] = parseStoryBank(next).stories;
+		expect([s?.firstLine, b?.firstLine, b?.action]).toEqual(["Hi.", "", "b"]);
+	});
+
+	it("gives a very long title an id of a usable length", () => {
+		const text = `### ${"long title ".repeat(60)}\n${A} a\n`;
+		const id = parseStoryBank(text).stories[0]?.id ?? "";
+		expect(id.length).toBeLessThanOrEqual(120);
+		expect(updateStory(text, id, { action: "b" })).toContain(`${A} b`);
+	});
+
 	it("does not let a value close a stray comment", () => {
 		const text = `### C\n${A} c\n**R (Result):** r\n### A\n${A} a\nstray <!-- here\n### B\n${A} b\n`;
 		const next = updateStory(text, "c", { result: "5s --> 1s <!-- x" });

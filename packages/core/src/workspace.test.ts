@@ -1,8 +1,10 @@
 import {
 	chmodSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	statSync,
 	symlinkSync,
@@ -174,4 +176,72 @@ describe("writing", () => {
 			ws.write("interview-prep/story-bank.md", "x", { expected: null }),
 		).toThrow(/changed/);
 	});
+});
+
+describe("links out of interview-prep", () => {
+	const prep = (p: string) => join(root, "interview-prep", p);
+
+	it("does not create a new file behind a linked folder", () => {
+		symlinkSync(join(root, "data"), prep("out"));
+		expect(() =>
+			openWorkspace(root).write("interview-prep/out/new.md", "x"),
+		).toThrow(WorkspaceError);
+		expect(existsSync(join(root, "data/new.md"))).toBe(false);
+	});
+
+	it("does not overwrite a file behind a linked file", () => {
+		const tracker = join(root, "data/applications.md");
+		const before = readFileSync(tracker, "utf8");
+		symlinkSync(tracker, prep("mine.md"));
+		expect(() =>
+			openWorkspace(root).write("interview-prep/mine.md", "x"),
+		).toThrow(WorkspaceError);
+		expect(readFileSync(tracker, "utf8")).toBe(before);
+	});
+});
+
+describe("unreadable files", () => {
+	const latin1 = Buffer.from([0x63, 0x61, 0x66, 0xe9]);
+
+	it("lists every unreadable file and keeps the companies", () => {
+		for (const f of [
+			"interview-prep/story-bank.md",
+			"data/active-interviews.md",
+		]) {
+			writeFileSync(join(root, f), latin1);
+		}
+		const ws = openWorkspace(root);
+		expect(ws.problems().map((p) => p.path)).toEqual([
+			"interview-prep/story-bank.md",
+			"data/active-interviews.md",
+		]);
+		expect(ws.companies().map((c) => c.company)).toContain(
+			"Northwind Robotics",
+		);
+	});
+});
+
+it("replaces a file in one step", () => {
+	const bank = join(root, "interview-prep/story-bank.md");
+	const before = statSync(bank).ino;
+	openWorkspace(root).write("interview-prep/story-bank.md", "new");
+	expect(statSync(bank).ino).not.toBe(before);
+	expect(
+		readdirSync(join(root, "interview-prep")).filter((f) => f.endsWith(".tmp")),
+	).toEqual([]);
+});
+
+it("lists sessions newest first", () => {
+	const dir = join(root, "interview-prep/sessions");
+	for (const date of ["2027-01-03", "2026-01-01", "2027-02-01"]) {
+		writeFileSync(
+			join(dir, `a-${date}.md`),
+			`---\ncompany: A\nround: screen\ndate: ${date}\n---\n`,
+		);
+	}
+	const dates = openWorkspace(root)
+		.sessions()
+		.sessions.map((s) => s.session.date);
+	expect(dates).toEqual([...dates].sort().reverse());
+	expect(dates[0]).toBe("2027-02-01");
 });

@@ -1,6 +1,7 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { BookOpenText, Building2, History, Sun } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
+import { useAnnouncement } from "#/lib/announce";
 
 const NAV = [
 	{ to: "/", label: "Today", icon: Sun },
@@ -9,7 +10,26 @@ const NAV = [
 	{ to: "/history", label: "History", icon: History },
 ] as const;
 
+/** Moves focus to the new page's heading, as loading a page would. */
+function useFocusOnNavigation() {
+	const place = useRouterState({
+		select: (s) => s.resolvedLocation?.href.split("#")[0],
+	});
+	const last = useRef(place);
+	useEffect(() => {
+		if (!place || last.current === place) return;
+		const first = last.current === undefined;
+		last.current = place;
+		const main = document.getElementById("main");
+		// A page that puts focus somewhere itself knows better.
+		if (first || main?.contains(document.activeElement)) return;
+		main?.querySelector("h1")?.focus({ preventScroll: true });
+	}, [place]);
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
+	const announcement = useAnnouncement();
+	useFocusOnNavigation();
 	return (
 		<div className="md:grid md:min-h-dvh md:grid-cols-[13rem_1fr]">
 			<a
@@ -43,10 +63,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 			</header>
 			<main
 				id="main"
-				className="mx-auto w-full max-w-5xl px-4 pb-28 md:px-10 md:pb-16"
+				className="mx-auto w-full min-w-0 max-w-5xl px-4 pb-28 md:px-10 md:pb-16"
 			>
 				{children}
 			</main>
+			<p role="status" className="sr-only">
+				{announcement}
+			</p>
 			<nav
 				aria-label="Main"
 				className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-sunken pb-[env(safe-area-inset-bottom)] md:hidden"

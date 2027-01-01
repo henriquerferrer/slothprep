@@ -4,7 +4,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { Markdown } from "#/components/markdown";
 import { NotFound } from "#/components/not-found";
-import { Empty, PageHeader, Section, Tag } from "#/components/ui";
+import { Empty, PageHeader, Section, statusTone, Tag } from "#/components/ui";
+import { pageTitle, sentence } from "#/lib/page";
 import { companyQuery } from "#/server/workspace";
 
 export const Route = createFileRoute("/companies/$slug")({
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/companies/$slug")({
 		context.connected
 			? context.queryClient.ensureQueryData(companyQuery(params.slug))
 			: undefined,
+	head: ({ loaderData }) => pageTitle(loaderData?.company ?? "Company"),
 	component: CompanyPage,
 });
 
@@ -34,11 +36,33 @@ function CompanyPage() {
 				lead={c.role}
 				actions={
 					<>
-						{c.status && <Tag tone="good">{c.status}</Tag>}
+						{c.status && <Tag tone={statusTone(c.status)}>{c.status}</Tag>}
 						{c.report?.score && <Tag>Rated {c.report.score} of 5</Tag>}
 					</>
 				}
 			/>
+
+			{c.interviews.length > 0 && (
+				<Section title="Interviews">
+					<ul className="divide-y border-y">
+						{c.interviews.map((i) => (
+							<li
+								key={`${i.round}-${i.when}`}
+								className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3"
+							>
+								<span className="min-w-0">
+									<strong>{i.round || "Interview"}</strong>
+									{i.notes && <span className="block">{i.notes}</span>}
+								</span>
+								<span className="flex flex-wrap items-center gap-3 text-muted-foreground">
+									{i.at ? longDate(i.at) : i.when || "No date yet"}
+									{i.status && <Tag>{i.status}</Tag>}
+								</span>
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
 
 			{!c.prep && (
 				<div className="pb-10">
@@ -79,13 +103,13 @@ function CompanyPage() {
 									<p className="text-muted-foreground">{r.duration}</p>
 								</div>
 								<div className="max-w-prose">
-									{r.evaluates && <p>They look for {r.evaluates}.</p>}
+									{r.evaluates && <p>They look for {sentence(r.evaluates)}</p>}
 									{r.questions.length > 0 && (
 										<ul className="grid gap-3 py-3">
 											{r.questions.map((q) => (
 												<li key={q.text}>
 													{q.text}{" "}
-													<Tag tone={q.inferred ? "due" : "plain"}>
+													<Tag wrap tone={q.inferred ? "due" : "plain"}>
 														{q.source ?? "no source"}
 													</Tag>
 												</li>
@@ -177,6 +201,7 @@ function CompanyPage() {
 									key={s.title}
 									title={`Report: ${s.title}`}
 									body={s.body}
+									folder="reports"
 								/>
 							))}
 					</div>
@@ -186,7 +211,15 @@ function CompanyPage() {
 	);
 }
 
-function Fold({ title, body }: { title: string; body: string }) {
+function Fold({
+	title,
+	body,
+	folder,
+}: {
+	title: string;
+	body: string;
+	folder?: string;
+}) {
 	return (
 		<details className="group">
 			<summary className="flex min-h-12 cursor-pointer items-center justify-between gap-4 py-2 font-semibold hover:bg-lichen/50">
@@ -197,7 +230,7 @@ function Fold({ title, body }: { title: string; body: string }) {
 				/>
 			</summary>
 			<div className="pb-6">
-				<Markdown>{body}</Markdown>
+				<Markdown folder={folder}>{body}</Markdown>
 			</div>
 		</details>
 	);

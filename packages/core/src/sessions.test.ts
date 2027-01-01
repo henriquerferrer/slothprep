@@ -39,6 +39,33 @@ describe("sessions", () => {
 		}
 	});
 
+	it("keeps later sections out of the last answer", () => {
+		const s = parseSession(
+			file(
+				"",
+				"## Q1\n**Interviewer:** q\n**Candidate:** a\n\n## Debrief\nI was too slow.\n",
+			),
+		);
+		expect(s.turns[0]?.answer).toBe("a");
+		expect(s.notes).toBe("## Debrief\nI was too slow.");
+		expect(parseSession(serializeSession(s))).toEqual(s);
+	});
+
+	it("returns an answer with headings and markers exactly as it was", () => {
+		const answer =
+			"one\n## Q2\n## Summary\n**Interviewer:** x\n\\## Q3\n<!-- competency: y -->";
+		const s = parseSession(
+			file("", "## Q1\n**Interviewer:** q\n**Candidate:** a\n"),
+		);
+		const back = parseSession(
+			serializeSession({
+				...s,
+				turns: [{ question: "q", competencies: [], answer }],
+			}),
+		);
+		expect(back.turns).toEqual([{ question: "q", competencies: [], answer }]);
+	});
+
 	it("keeps an answer that contains format markers inside one answer", () => {
 		const s = {
 			company: "a: b # c",

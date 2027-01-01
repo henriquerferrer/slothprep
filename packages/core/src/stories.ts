@@ -84,7 +84,12 @@ const LIST_SEPARATOR = { tags: ",", anchors: ";", doNotClaim: ";" } as const;
 type ListField = keyof typeof LIST_SEPARATOR;
 const isListField = (f: Field): f is ListField => f in LIST_SEPARATOR;
 
-const FIELD_LINE = /^([ \t]*(?:[-*+>][ \t]+)?)\*\*([^*]+?):\*\*[ \t]*(.*)$/;
+const FIELD_LINE = /^([ \t]*(?:[-*+>][ \t]+)?)\*\*([^*]+?):\*\*[ \t]*([^\n]*)$/;
+
+const MAX_ID = 110;
+
+// What ends a paragraph in Markdown, and so a field that runs on.
+const STARTS_SOMETHING = /^\s*(?:$|[-*+>|#]|\d+[.)]\s|(?:[-*_]\s*){3,}$)/;
 
 interface Block {
 	id: string;
@@ -94,7 +99,7 @@ interface Block {
 	start: number;
 	/** 0-based line after the last line of the block. */
 	end: number;
-	fields: Map<Field, { line: number; value: string }>;
+	fields: Map<Field, { line: number; end: number; value: string }>;
 }
 
 function fieldOf(label: string): Field | null {
@@ -117,7 +122,8 @@ function scan(text: string): { blocks: Block[]; rows: StoryProblem[] } {
 			const header = (heading[1] ?? "").trim();
 			const themed = /^\[([^\]]+)\]\s*(.+)/.exec(header);
 			const title = themed?.[2]?.trim() ?? header;
-			const base = slugify(title) || "story";
+			const base =
+				slugify(title).slice(0, MAX_ID).replace(/-+$/, "") || "story";
 			let id = base;
 			for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
 			taken.add(id);
@@ -158,7 +164,15 @@ function scan(text: string): { blocks: Block[]; rows: StoryProblem[] } {
 		const value = m?.[3]?.trim() ?? "";
 		// The first line with a value wins, as in career-ops.
 		if (field && !open.fields.get(field)?.value) {
-			open.fields.set(field, { line: i, value });
+			let end = i + 1;
+			while (value && !STARTS_SOMETHING.test(lines[end] ?? "")) end++;
+			open.fields.set(field, {
+				line: i,
+				end,
+				value: [value, ...lines.slice(i + 1, end).map((l) => l.trim())].join(
+					" ",
+				),
+			});
 		}
 	});
 	return { blocks, rows };
@@ -259,18 +273,18 @@ export function updateStory(
 			if (value) added.push(`**${label}:** ${value}${eol}`);
 			continue;
 		}
-		const current = lines[at.line] ?? "";
-		const ending = /\r?\n$/.exec(current)?.[0] ?? "";
-		if (current.slice(0, current.length - ending.length) !== visible[at.line]) {
-			throw new Error(
-				`The ${label} line has a hidden comment on it. Edit that line in the file so the comment is not lost.`,
-			);
+		for (let i = at.line; i < at.end; i++) {
+			if ((lines[i] ?? "").replace(/\r?\n$/, "") !== visible[i]) {
+				throw new Error(
+					`The ${label} line has a hidden comment on it. Edit that line in the file so the comment is not lost.`,
+				);
+			}
+			// The new value is one line, so the lines it ran on over go too.
+			if (i > at.line || !value) removed.add(i);
 		}
-		if (!value) {
-			removed.add(at.line);
-			continue;
-		}
-		const m = FIELD_LINE.exec(current.slice(0, current.length - ending.length));
+		if (!value) continue;
+		const ending = /\r?\n$/.exec(lines[at.line] ?? "")?.[0] ?? "";
+		const m = FIELD_LINE.exec(visible[at.line] ?? "");
 		lines[at.line] = `${m?.[1] ?? ""}**${m?.[2] ?? label}:** ${value}${ending}`;
 	}
 
@@ -284,7 +298,7 @@ export function updateStory(
 	}
 	while (
 		insertAt < lines.length &&
-		commentOpenAfter(lines.slice(0, insertAt).join(""))
+		commentOpenAfter(lines.slice(block.start, insertAt).join(""))
 	) {
 		insertAt++;
 	}
