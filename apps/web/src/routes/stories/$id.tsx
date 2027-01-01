@@ -84,14 +84,23 @@ function Read({ story }: { story: Story }) {
 				title={story.title}
 				lead={story.source}
 				actions={
-					<Link
-						to="/stories/$id"
-						params={{ id: story.id }}
-						search={{ edit: true }}
-						className={buttonClass({ variant: "quiet" })}
-					>
-						Edit story
-					</Link>
+					<>
+						<Link
+							to="/rehearse"
+							search={{ story: story.id }}
+							className={buttonClass()}
+						>
+							Rehearse
+						</Link>
+						<Link
+							to="/stories/$id"
+							params={{ id: story.id }}
+							search={{ edit: true }}
+							className={buttonClass({ variant: "quiet" })}
+						>
+							Edit story
+						</Link>
+					</>
 				}
 			/>
 			<TimeRuler

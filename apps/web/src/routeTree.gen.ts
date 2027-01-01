@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as PracticeRouteImport } from './routes/practice'
+import { Route as RehearseRouteImport } from './routes/rehearse'
 import { Route as CompaniesIndexRouteImport } from './routes/companies/index'
 import { Route as CompaniesSlugRouteImport } from './routes/companies/$slug'
 import { Route as DrillsIndexRouteImport } from './routes/drills/index'
@@ -40,6 +41,11 @@ const ImportRoute = ImportRouteImport.update({
 const PracticeRoute = PracticeRouteImport.update({
   id: '/practice',
   path: '/practice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RehearseRoute = RehearseRouteImport.update({
+  id: '/rehearse',
+  path: '/rehearse',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompaniesIndexRoute = CompaniesIndexRouteImport.update({
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/import': typeof ImportRoute
   '/practice': typeof PracticeRoute
+  '/rehearse': typeof RehearseRoute
   '/companies/$slug': typeof CompaniesSlugRoute
   '/drills/$id': typeof DrillsIdRoute
   '/drills/problems': typeof DrillsProblemsRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/import': typeof ImportRoute
   '/practice': typeof PracticeRoute
+  '/rehearse': typeof RehearseRoute
   '/companies/$slug': typeof CompaniesSlugRoute
   '/drills/$id': typeof DrillsIdRoute
   '/drills/problems': typeof DrillsProblemsRoute
@@ -156,6 +164,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/import': typeof ImportRoute
   '/practice': typeof PracticeRoute
+  '/rehearse': typeof RehearseRoute
   '/companies/$slug': typeof CompaniesSlugRoute
   '/drills/$id': typeof DrillsIdRoute
   '/drills/problems': typeof DrillsProblemsRoute
@@ -177,6 +186,7 @@ export interface FileRouteTypes {
     | '/'
     | '/import'
     | '/practice'
+    | '/rehearse'
     | '/companies/$slug'
     | '/drills/$id'
     | '/drills/problems'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/'
     | '/import'
     | '/practice'
+    | '/rehearse'
     | '/companies/$slug'
     | '/drills/$id'
     | '/drills/problems'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/'
     | '/import'
     | '/practice'
+    | '/rehearse'
     | '/companies/$slug'
     | '/drills/$id'
     | '/drills/problems'
@@ -235,6 +247,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ImportRoute: typeof ImportRoute
   PracticeRoute: typeof PracticeRoute
+  RehearseRoute: typeof RehearseRoute
   CompaniesSlugRoute: typeof CompaniesSlugRoute
   DrillsIdRoute: typeof DrillsIdRoute
   DrillsProblemsRoute: typeof DrillsProblemsRoute
@@ -272,6 +285,13 @@ declare module '@tanstack/react-router' {
       path: '/practice'
       fullPath: '/practice'
       preLoaderRoute: typeof PracticeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rehearse': {
+      id: '/rehearse'
+      path: '/rehearse'
+      fullPath: '/rehearse'
+      preLoaderRoute: typeof RehearseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/companies/': {
@@ -379,6 +399,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ImportRoute: ImportRoute,
   PracticeRoute: PracticeRoute,
+  RehearseRoute: RehearseRoute,
   CompaniesSlugRoute: CompaniesSlugRoute,
   DrillsIdRoute: DrillsIdRoute,
   DrillsProblemsRoute: DrillsProblemsRoute,

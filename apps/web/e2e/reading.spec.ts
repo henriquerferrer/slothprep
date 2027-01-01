@@ -15,6 +15,8 @@ const ROUTES = [
 	"/practice",
 	"/mock",
 	"/mock/names",
+	"/rehearse",
+	"/rehearse?story=the-queue-that-ate-tuesday&mode=recall&n=3",
 	"/drills",
 	"/drills/kv-store",
 	"/drills/problems",

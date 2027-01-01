@@ -6,6 +6,7 @@ import {
 	History,
 	type LucideIcon,
 	MessagesSquare,
+	Repeat2,
 	Sun,
 	Timer,
 } from "lucide-react";
@@ -25,6 +26,7 @@ const NAV = [
 	{ to: "/", label: "Today", icon: Sun },
 	{ to: "/practice", label: "Practice", icon: Dumbbell, phone: true },
 	{ to: "/mock", label: "Mock", icon: MessagesSquare, desk: true },
+	{ to: "/rehearse", label: "Rehearse", icon: Repeat2, desk: true },
 	{ to: "/drills", label: "Drills", icon: Timer, desk: true },
 	{ to: "/stories", label: "Stories", icon: BookOpenText },
 	{ to: "/companies", label: "Companies", icon: Building2 },
@@ -32,7 +34,7 @@ const NAV = [
 ] satisfies NavItem[];
 
 // A phone has room for five tabs, so there every way to practise shares one.
-const PRACTICE = ["/practice", "/mock", "/drills"];
+const PRACTICE = ["/practice", "/mock", "/rehearse", "/drills"];
 
 /** Moves focus to the new page's heading, as loading a page would. */
 function useFocusOnNavigation() {

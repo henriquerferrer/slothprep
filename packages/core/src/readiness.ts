@@ -12,6 +12,7 @@ export interface Criterion {
 }
 
 const TWO_MINUTES = 120;
+const ONE_MINUTE = 60;
 const PROBLEM_SECONDS = 25 * 60;
 const DESIGN_SECONDS = 45 * 60;
 
@@ -64,7 +65,11 @@ export function readiness(p: Progress): Criterion[] {
 			"stories",
 			"Six stories told in two minutes each",
 			6,
-			items("story").flatMap((i) => i.history.at(-1) ?? []),
+			// The latest full telling; the one-minute exercise is something else.
+			items("story").flatMap(
+				(i) =>
+					i.history.filter((r) => (r.limit ?? 0) !== ONE_MINUTE).at(-1) ?? [],
+			),
 			(r) => wentWell(r) && r.seconds <= TWO_MINUTES,
 		),
 		judge(

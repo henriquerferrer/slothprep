@@ -5,6 +5,14 @@ export default function answers(title, input) {
 			return { word: "moss" };
 		case "Grade":
 			return grade(JSON.parse(input));
+		case "PlanDraft":
+			return plan(JSON.parse(input));
+		case "Verdict":
+			return verdict(JSON.parse(input));
+		case "Challenge":
+			return {
+				challenge: `How do you know that was you, and not luck? (${JSON.parse(input).earlier.length + 1})`,
+			};
 		default:
 			return {};
 	}
@@ -37,5 +45,53 @@ function grade({ rubric, transcript }) {
 		reason: "The story is clear, but nothing shows that it worked.",
 		call: "no-hire",
 		confidence: "medium",
+	};
+}
+
+/** One question from the prep file, one made up, and a claim to throw out. */
+function plan({ prep, stories, claims }) {
+	const reported = /^\s+- (.+\?) —/m.exec(prep)?.[1] ?? "";
+	const one = {
+		competency: "ownership",
+		strong: ["Names the number first", ...claims.slice(0, 1)],
+		weak: ["Talks about the team only"],
+		followUps: ["What would you do differently?"],
+		story: stories[0]?.title ?? null,
+	};
+	return {
+		topics: [
+			{
+				topic: "Delivery guarantees",
+				stance: "go-deep",
+				why: "The post names them.",
+			},
+			{
+				topic: "Fleet telemetry",
+				stance: "gap",
+				why: "Your files say little about it.",
+			},
+		],
+		questions: [
+			{ ...one, question: reported, source: reported },
+			{
+				...one,
+				question: "How do you decide what to measure first?",
+				source: "They told me this in person",
+				strong: ["Starts from a decision"],
+				story: null,
+			},
+		],
+	};
+}
+
+/** Complete when the telling is long enough. */
+function verdict({ said }) {
+	const full = said.split(/\s+/).length >= 12;
+	return {
+		answered: full ? "yes" : "partly",
+		kept: ["What was wrong"],
+		missing: full ? [] : ["What you did", "The result"],
+		changed: [{ said: "nobody said this at all", story: "Something else" }],
+		next: "Say the number before you explain it.",
 	};
 }
