@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { write } from "./editor";
 import { careerOpsDir, repo } from "./env";
 
 // These read and write one progress file, so they run one after the other.
@@ -41,11 +42,10 @@ test("Today shows what is due and what ready means", async ({ page }) => {
 test("finishing a drill schedules it", async ({ page }, info) => {
 	await page.goto("/drills/text-store");
 	await page.getByRole("button", { name: "Start the clock" }).click();
-	await page
-		.getByRole("textbox", { name: "solution.py" })
-		.fill(
-			readFileSync(repo("drills/text-store/reference/solution.py"), "utf8"),
-		);
+	await write(
+		page.getByRole("textbox", { name: "solution.py" }),
+		readFileSync(repo("drills/text-store/reference/solution.py"), "utf8"),
+	);
 	for (const next of ["Level 2 of 3", "Level 3 of 3", "All levels passed"]) {
 		await page.getByRole("button", { name: "Run the tests" }).click();
 		await expect(page.getByText(next)).toBeVisible();

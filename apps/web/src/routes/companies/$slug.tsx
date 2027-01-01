@@ -4,14 +4,19 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { Markdown } from "#/components/markdown";
 import { NotFound } from "#/components/not-found";
+import { CompanyPlan } from "#/components/plan";
 import { Empty, PageHeader, Section, statusTone, Tag } from "#/components/ui";
 import { pageTitle, sentence } from "#/lib/page";
+import { planQuery } from "#/server/plans";
 import { companyQuery } from "#/server/workspace";
 
 export const Route = createFileRoute("/companies/$slug")({
 	loader: ({ context, params }) =>
 		context.connected
-			? context.queryClient.ensureQueryData(companyQuery(params.slug))
+			? Promise.all([
+					context.queryClient.ensureQueryData(companyQuery(params.slug)),
+					context.queryClient.ensureQueryData(planQuery(params.slug)),
+				]).then(([company]) => company)
 			: undefined,
 	head: ({ loaderData }) => pageTitle(loaderData?.company ?? "Company"),
 	component: CompanyPage,
@@ -63,6 +68,8 @@ function CompanyPage() {
 					</ul>
 				</Section>
 			)}
+
+			{(c.prep || c.plan.length > 0) && <CompanyPlan slug={slug} />}
 
 			{!c.prep && (
 				<div className="pb-10">

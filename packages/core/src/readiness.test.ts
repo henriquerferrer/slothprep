@@ -78,6 +78,14 @@ describe("readiness", () => {
 		expect(state(p, "stories")).toMatchObject({ state: "not-yet", have: 4 });
 	});
 
+	it("stories: the one-minute exercise does not undo a full telling", () => {
+		let p = add(emptyProgress(), "story", "a", { seconds: 110, limit: 120 });
+		p = add(p, "story", "a", { seconds: 80, limit: 60, rating: "hard" });
+		expect(state(p, "stories")).toMatchObject({ have: 1 });
+		p = add(p, "story", "b", { seconds: 50, limit: 60 });
+		expect(state(p, "stories")).toMatchObject({ have: 1 });
+	});
+
 	it("design: one finished in 45 minutes", () => {
 		let p = add(emptyProgress(), "design", "a", { seconds: 2701 });
 		expect(state(p, "design")?.state).toBe("not-yet");

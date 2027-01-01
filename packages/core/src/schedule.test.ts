@@ -87,6 +87,25 @@ describe("countAttempts", () => {
 	});
 });
 
+describe("a poor review", () => {
+	it("lowers the rating by one step, once, and back when it is made again", () => {
+		const drills = [{ id: "kv", title: "Store", levels }];
+		const done = [{ ...attempt([600, 1200, 1800]), finishedAt: at }];
+		const rating = (p: ReturnType<typeof emptyProgress>) =>
+			p.items["drill:kv"]?.history.map((h) => h.rating);
+		const before = countAttempts(emptyProgress(), done, drills);
+		expect(rating(before)).toEqual(["easy"]);
+		const poor = countAttempts(before, done, drills, () => true);
+		expect(rating(poor)).toEqual(["good"]);
+		expect(countAttempts(poor, done, drills, () => true)).toBe(poor);
+		expect(rating(countAttempts(poor, done, drills, () => false))).toEqual([
+			"easy",
+		]);
+		// A review that cannot be read right now changes nothing.
+		expect(countAttempts(poor, done, drills, () => null)).toBe(poor);
+	});
+});
+
 describe("problemKey", () => {
 	const log = (p: ReturnType<typeof emptyProgress>, title: string) =>
 		record(

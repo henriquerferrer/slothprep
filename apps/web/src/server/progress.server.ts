@@ -2,6 +2,7 @@ import { countAttempts, type Progress } from "@slothprep/core/schedule";
 import { countScores } from "@slothprep/core/score";
 import { drillRoom } from "./drills.server";
 import { workspace } from "./open.server";
+import { reviewedPoor } from "./reviews.server";
 import { scores } from "./scores.server";
 
 const message = (e: unknown) =>
@@ -9,7 +10,7 @@ const message = (e: unknown) =>
 
 function withAttempts(before: Progress): Progress {
 	const { drills, attempts } = drillRoom();
-	return countAttempts(before, attempts.ended(), drills);
+	return countAttempts(before, attempts.ended(), drills, reviewedPoor);
 }
 
 /**

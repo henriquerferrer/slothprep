@@ -19,6 +19,7 @@ import { casesUpTo, type Drill, type SourceFile, sourceFiles } from "./drills";
 //   attempts/<id>/attempt.json   what happened
 //   attempts/<id>/files/         the code as last saved
 //   attempts/<id>/runs/<n>/      the code at each run
+//   attempts/<id>/review.json    what Claude said about it, if asked
 
 /** The code was not saved, and trying again will not help. */
 export class DraftRefusedError extends Error {
@@ -90,12 +91,25 @@ export function openAttempts(
 		if (!attempt) throw new Error("There is no such attempt.");
 		return attempt;
 	}
-	function put(attempt: Attempt): Attempt {
-		const file = join(folder(attempt.id), "attempt.json");
+	function replace(file: string, text: string) {
 		mkdirSync(dirname(file), { recursive: true });
-		writeFileSync(`${file}.tmp`, `${JSON.stringify(attempt, null, "\t")}\n`);
+		writeFileSync(`${file}.tmp`, text);
 		renameSync(`${file}.tmp`, file);
+	}
+	function put(attempt: Attempt): Attempt {
+		replace(
+			join(folder(attempt.id), "attempt.json"),
+			`${JSON.stringify(attempt, null, "\t")}\n`,
+		);
 		return attempt;
+	}
+
+	const reviewFile = (id: string) => join(folder(id), "review.json");
+	const review = (id: string): string | null =>
+		existsSync(reviewFile(id)) ? readFileSync(reviewFile(id), "utf8") : null;
+	function saveReview(id: string, text: string): void {
+		need(id);
+		replace(reviewFile(id), text);
 	}
 
 	/** Newest first. A damaged record is left out. */
@@ -278,6 +292,8 @@ export function openAttempts(
 		save,
 		run,
 		finish,
+		review,
+		saveReview,
 	};
 }
 

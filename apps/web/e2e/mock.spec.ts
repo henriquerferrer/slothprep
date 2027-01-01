@@ -179,3 +179,27 @@ test("ending keeps an answer that was typed but not sent", async ({ page }) => {
 	await page.goBack();
 	await expect(page).toHaveURL(/\/mock$/);
 });
+
+test("a briefing for a voice app can be copied", async ({ page, context }) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await page.goto("/mock");
+	await page.getByRole("link", { name: "Use a voice app instead" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Use a voice app",
+	);
+	await page
+		.getByLabel("Company")
+		.selectOption("northwind-robotics-senior-platform-engineer");
+	const text = page.getByLabel("Briefing");
+	await expect(text).toHaveValue(/Northwind Robotics/);
+	await expect(text).toHaveValue(/one question at a time/);
+	await page.getByRole("button", { name: "Copy the briefing" }).click();
+	await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		await text.inputValue(),
+	);
+	await page.getByRole("link", { name: "Import the transcript" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Import a transcript",
+	);
+});

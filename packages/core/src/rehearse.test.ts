@@ -1,0 +1,134 @@
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+	checkTelling,
+	MODES,
+	missingNumbers,
+	questionFor,
+	rateTelling,
+	type Telling,
+	tellingOf,
+} from "./rehearse";
+import { parseStoryBank } from "./stories";
+
+const [story] = parseStoryBank(`### [Reliability] The queue
+**S (Situation):** A queue at Lumen Parcel lost one in two hundred updates.
+**A (Action):** I added a ledger and replayed a day of traffic.
+**R (Result):** Loss went from 0.5% to zero across 14 million messages.
+**Best for questions about:** reliability, ownership
+**Do not claim:** that I designed the original queue
+`).stories;
+if (!story) throw new Error("no story");
+
+const verdict = {
+	answered: "yes" as const,
+	kept: ["The ledger"],
+	missing: [],
+	changed: [],
+	next: "Open with the loss.",
+};
+const telling = (text: string, over: Partial<typeof verdict> = {}) =>
+	tellingOf(
+		story,
+		{ mode: "recall", question: "Tell it.", text, seconds: null },
+		{ ...verdict, ...over },
+		[],
+	);
+const good =
+	"We lost 0.5% of updates. I added a ledger. Then zero across 14 million.";
+
+describe("story rehearsal", () => {
+	it("has a question and a limit for every mode", () => {
+		for (const mode of Object.keys(MODES) as (keyof typeof MODES)[]) {
+			expect(MODES[mode].seconds).toBeGreaterThan(0);
+			if (mode !== "hostile") expect(questionFor(mode, story, 0)).toBeTruthy();
+		}
+		expect(questionFor("recall", story, 0)).toContain("The queue");
+		expect(questionFor("cold", story, 0)).not.toContain("The queue");
+		// Reframing asks for something the story is not filed under.
+		expect(questionFor("reframe", story, 0)).not.toBe(
+			questionFor("cold", story, 0),
+		);
+		expect(questionFor("reframe", story, 1)).not.toBe(
+			questionFor("reframe", story, 0),
+		);
+	});
+
+	it("finds the numbers that were left out", () => {
+		expect(missingNumbers(story, good)).toEqual([]);
+		expect(missingNumbers(story, "It went to zero.")).toEqual([
+			"0.5%",
+			"14 million",
+		]);
+		// Said out loud, and typed the way it was said.
+		for (const t of [
+			"from half a percent, 14 million",
+			"0.50% across fourteen million",
+			"0.5 percent of 14,000,000",
+		]) {
+			expect(missingNumbers(story, t), t).toEqual([]);
+		}
+		expect(missingNumbers(story, "0.5 people, 14 million")).toEqual(["0.5%"]);
+	});
+
+	it("rates in code: content, changes, claims and time", () => {
+		const rate = (t: Telling) => rateTelling(t);
+		expect(rate(telling(good))).toBe("easy");
+		expect(rate(telling(good, { missing: ["The replay"] as never[] }))).toBe(
+			"good",
+		);
+		expect(rate(telling(good, { answered: "partly" as "yes" }))).toBe("hard");
+		expect(rate(telling(good, { answered: "no" as "yes" }))).toBe("again");
+		expect(rate(telling(`${good} ${"word ".repeat(400)}`))).toBe("hard");
+		const claimed = telling(`${good} I designed the original queue.`);
+		expect(claimed.claims).toEqual(["that I designed the original queue"]);
+		expect(rate(claimed)).toBe("hard");
+		const honest = telling(
+			`${good} I did not design the original queue, I joined later.`,
+		);
+		expect(honest.claims).toEqual([]);
+	});
+
+	it("drops a change that quotes something not said", () => {
+		const t = telling(good, {
+			changed: [
+				{ said: "Then zero across 14 million", story: "same" },
+				{ said: "we hired forty people", story: "no" },
+			] as never[],
+		});
+		expect(t.changed.map((c) => c.said)).toEqual([
+			"Then zero across 14 million",
+		]);
+	});
+
+	it("takes the spoken time when there is one, else estimates it", () => {
+		expect(telling(good).seconds).toBe(6);
+		expect(
+			tellingOf(
+				story,
+				{ mode: "recall", question: "", text: good, seconds: 200 },
+				verdict,
+				[],
+			).seconds,
+		).toBe(200);
+	});
+
+	it("asks Claude to compare", async () => {
+		const bin = fileURLToPath(
+			new URL("../test-support/stub-claude.mjs", import.meta.url),
+		);
+		const t = await checkTelling(
+			story,
+			{ mode: "recall", question: "Tell it.", text: good, seconds: null },
+			{ model: "test", bin, retracted: [], rules: "" },
+		);
+		expect(t.next).toBeTruthy();
+		await expect(
+			checkTelling(
+				story,
+				{ mode: "recall", question: "Tell it.", text: " ", seconds: null },
+				{ model: "test", bin, retracted: [], rules: "" },
+			),
+		).rejects.toThrow(/Nothing was told/);
+	});
+});

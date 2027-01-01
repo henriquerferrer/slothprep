@@ -44,15 +44,22 @@ const getToday = createServerFn({ method: "GET" }).handler(async () => {
 	const { drillRoom } = await import("./drills.server");
 	const { readProgress } = await import("./progress.server");
 	const { progress, problem } = readProgress();
+	// A story deleted from the bank cannot be told any more.
+	const gone = (i: { key: string; kind: string }) =>
+		i.kind === "story" &&
+		stories.length > 0 &&
+		!stories.some((s) => i.key === `story:${s.id}`);
 	const fresh = drillRoom().drills.find(
 		(d) => progress && !progress.items[`drill:${d.id}`],
 	);
 	return {
 		progressProblem: problem,
-		due: progress && dueItems(progress, today),
+		due: progress && dueItems(progress, today).filter((i) => !gone(i)),
 		/** The next date something comes back, when nothing is due now. */
 		nextDue:
-			(progress && schedule(progress).find((i) => i.due > today)?.due) ?? null,
+			(progress &&
+				schedule(progress).find((i) => i.due > today && !gone(i))?.due) ??
+			null,
 		fresh: fresh ? { id: fresh.id, title: fresh.title } : null,
 		readiness: progress && readiness(progress),
 		upcoming,

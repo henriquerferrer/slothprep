@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, expect, it } from "vitest";
-import { interviewerBriefing, parseNames, serializeNames } from "./briefing";
+import {
+	interviewerBriefing,
+	parseNames,
+	serializeNames,
+	voiceBriefing,
+} from "./briefing";
 import { openWorkspace } from "./workspace";
 
 let root: string;
@@ -56,4 +61,69 @@ it("does not list the names file as a note", () => {
 			.notes()
 			.map((n) => n.id),
 	).not.toContain("confidential-names");
+});
+
+it("writes a briefing for a voice app without names or contact details", () => {
+	writeFileSync(
+		join(root, "cv.md"),
+		"# Robin Example\n\nrobin@example.com, +49 170 0000000\n\n- Ran delivery for Blue Heron\n- Fixed a queue at Lumen Parcel\n",
+	);
+	const text = voiceBriefing(
+		openWorkspace(root),
+		{ slug: NORTHWIND, round: "behavioral", questions: 4, minutes: 20 },
+		["Blue Heron"],
+	);
+	expect(text).toContain("one question at a time");
+	expect(text).toContain("4 questions");
+	expect(text).toContain("Northwind Robotics");
+	expect(text).toContain("Lumen Parcel");
+	expect(text).toMatch(/Interviewer:.*Candidate:/s);
+	for (const secret of ["Blue Heron", "robin@example.com", "0000000"]) {
+		expect(text).not.toContain(secret);
+	}
+	expect(text.length).toBeLessThan(9_000);
+});
+
+const brief = (cv: string, names: string[] = []) => {
+	writeFileSync(join(root, "cv.md"), cv);
+	return voiceBriefing(
+		openWorkspace(root),
+		{ slug: NORTHWIND, round: "behavioral", questions: 4, minutes: 20 },
+		names,
+	);
+};
+
+it("leaves names out however they are written, also of the company", () => {
+	const text = brief(
+		"# Robin\n\n## Work\n\n- Dock for Blue\n  Heron, twice\n- With Zoe Quill\n- Kept line\n",
+		["Blue Heron", "Zoë Quill", "Northwind Robotics"],
+	);
+	expect(text).not.toMatch(/heron|quill|northwind/i);
+	expect(text).toContain("Kept line");
+	expect(text).toContain("Senior Platform Engineer");
+});
+
+it("takes contact details out and leaves dates and sizes in", () => {
+	const text = brief(
+		[
+			"# Robin Example",
+			"12 Mill Lane, Porto | 170.555.0100 | +49.170.5550100",
+			"+49\u00a0170\u00a05550100 · linkedin.com/in/robin-example",
+			"",
+			"## Lumen Parcel, Senior Engineer, 2018-2021",
+			"- From 2018-03-01 on, 10 000 000 users (2018 - 2021)",
+			"- Wrote github.com/robin/queue, mail robin [at] example.com or mailto:robin@example",
+			"- Built it with Node.js and ASP.NET",
+		].join("\n"),
+	);
+	for (const kept of [
+		"## Lumen Parcel, Senior Engineer, 2018-2021",
+		"From 2018-03-01 on, 10 000 000 users (2018 - 2021)",
+		"Node.js and ASP.NET",
+	]) {
+		expect(text).toContain(kept);
+	}
+	expect(text).not.toMatch(
+		/Mill Lane|555|linkedin|github|robin \[at\]|robin@|mailto/,
+	);
 });

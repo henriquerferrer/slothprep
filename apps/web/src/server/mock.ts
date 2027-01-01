@@ -1,5 +1,6 @@
 import type { Mock } from "@slothprep/core/mock";
 import { MockSetupSchema } from "@slothprep/core/mock-setup";
+import { type Round, RoundSchema } from "@slothprep/core/sessions";
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -30,6 +31,21 @@ const getSetup = createServerFn({ method: "GET" }).handler(async () => {
 			})),
 	};
 });
+
+const getBriefing = createServerFn({ method: "GET" })
+	.validator(
+		z.object({ slug: z.string().max(300).nullable(), round: RoundSchema }),
+	)
+	.handler(async ({ data }) => {
+		const { workspace } = await import("./open.server");
+		const { confidentialNames } = await import("./mock.server");
+		const { voiceBriefing } = await import("@slothprep/core/briefing");
+		return voiceBriefing(
+			workspace(),
+			{ ...data, questions: 5, minutes: 30 },
+			confidentialNames(),
+		);
+	});
 
 const getNames = createServerFn({ method: "GET" }).handler(async () => {
 	const { confidentialNames } = await import("./mock.server");
@@ -130,3 +146,9 @@ export const setupQuery = mock(["setup"], () => getSetup());
 export const namesQuery = mock(["names"], () => getNames());
 export const mockQuery = (id: string) =>
 	mock(["one", id], () => getMock({ data: { id } }));
+export const briefingQuery = (slug: string | null, round: Round) =>
+	queryOptions({
+		queryKey: ["files", "briefing", slug, round],
+		queryFn: () => getBriefing({ data: { slug, round } }),
+		staleTime: 0,
+	});

@@ -23,17 +23,24 @@ const CALL = { hire: "Hire", "no-hire": "No hire" } as const;
 /** The score of one session, or how to get one. */
 export function Scorecard({ id }: { id: string }) {
 	const client = useQueryClient();
+	const body = useRef<HTMLDivElement>(null);
 	const { data } = useQuery(scoreQuery(id));
 	const start = useMutation({
 		mutationFn: () => scoreSession({ data: { id } }),
-		onSuccess: () => client.invalidateQueries({ queryKey: ["files"] }),
+		onSuccess: () => {
+			// The button that had focus goes away.
+			body.current?.focus();
+			return client.invalidateQueries({ queryKey: ["files"] });
+		},
 	});
 	const running = data?.running ?? false;
+	const failed = Boolean(data?.problem);
 	const was = useRef(running);
 	useEffect(() => {
-		if (was.current && !running) announce("The score is ready");
+		if (was.current && !running)
+			announce(failed ? "Scoring failed" : "The score is ready");
 		was.current = running;
-	}, [running]);
+	}, [running, failed]);
 
 	if (!data || data.answers === 0) return null;
 	const { score, problem, stale } = data;
@@ -50,35 +57,40 @@ export function Scorecard({ id }: { id: string }) {
 		<>
 			<Section title="Score">
 				{start.error && <ErrorNote>{problemText(start.error)}</ErrorNote>}
-				{running ? (
-					<p className="border-canopy border-l-4 bg-lichen px-5 py-4">
-						<strong>Scoring.</strong> This usually takes less than a minute. You
-						can leave this page; the score will be here when you come back.
-					</p>
-				) : (
-					<div className="grid gap-4">
-						{problem && (
-							<div className="grid justify-items-start gap-3">
-								<ErrorNote>{problem}</ErrorNote>
-								{again}
-							</div>
-						)}
-						{!problem && stale && (
-							<Empty action={again}>
-								<p>This session changed after it was scored.</p>
-							</Empty>
-						)}
-						{!problem && !score && (
-							<Empty action={again}>
-								<p>
-									Claude reads the questions and answers and judges them like a
-									hiring committee would.
-								</p>
-							</Empty>
-						)}
-						{score && <Verdict score={score} scoredOn={data.scoredOn ?? ""} />}
-					</div>
-				)}
+				<div ref={body} tabIndex={-1} className="outline-none">
+					{running ? (
+						<p className="border-canopy border-l-4 bg-lichen px-5 py-4">
+							<strong>Scoring.</strong> This usually takes less than a minute.
+							You can leave this page; the score will be here when you come
+							back.
+						</p>
+					) : (
+						<div className="grid gap-4">
+							{problem && (
+								<div className="grid justify-items-start gap-3">
+									<ErrorNote>{problem}</ErrorNote>
+									{again}
+								</div>
+							)}
+							{!problem && stale && (
+								<Empty action={again}>
+									<p>This session changed after it was scored.</p>
+								</Empty>
+							)}
+							{!problem && !score && (
+								<Empty action={again}>
+									<p>
+										Claude reads the questions and answers and judges them like
+										a hiring committee would.
+									</p>
+								</Empty>
+							)}
+							{score && (
+								<Verdict score={score} scoredOn={data.scoredOn ?? ""} />
+							)}
+						</div>
+					)}
+				</div>
 			</Section>
 			{score && !running && (
 				<Next
