@@ -74,7 +74,20 @@ const getStory = createServerFn({ method: "GET" })
 	});
 
 export const saveStory = createServerFn({ method: "POST" })
-	.validator(Id.extend({ version: z.string(), patch: StoryPatchSchema }))
+	.validator(
+		Id.extend({
+			version: z.string(),
+			opened: z.object({
+				title: z.string(),
+				situation: z.string(),
+				task: z.string(),
+				action: z.string(),
+				result: z.string(),
+				reflection: z.string(),
+			}),
+			patch: StoryPatchSchema,
+		}),
+	)
 	.handler(async ({ data }) => {
 		const { workspace } = await import("./open.server");
 		const { saveStoryEdit } = await import("@slothprep/core/story-edit");

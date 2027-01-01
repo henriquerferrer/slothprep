@@ -70,6 +70,28 @@ export class SessionFormatError extends Error {
 	override name = "SessionFormatError";
 }
 
+/**
+ * Which lines are inside a code block. One that is not closed before the next
+ * question or speaker is not a code block, or it would swallow them.
+ */
+function codeLines(lines: string[]): boolean[] {
+	const inside = lines.map(() => false);
+	for (let i = 0; i < lines.length; i++) {
+		const fence = /^(`{3,}|~{3,})/.exec(lines[i] ?? "")?.[1];
+		if (!fence) continue;
+		for (let j = i + 1; j < lines.length; j++) {
+			const line = lines[j] ?? "";
+			if (/^## Q\d|^\*\*(?:Interviewer|Candidate):\*\*/.test(line)) break;
+			if (line.trimEnd() === fence) {
+				inside.fill(true, i, j + 1);
+				i = j;
+				break;
+			}
+		}
+	}
+	return inside;
+}
+
 export function parseSession(text: string): Session {
 	const lines = normalBreaks(text.replace(/^\uFEFF/, "")).split("\n");
 	const close = lines.indexOf("---", 1);
@@ -102,7 +124,9 @@ export function parseSession(text: string): Session {
 	}[] = [];
 	const notes: string[] = [];
 	let into = notes;
-	for (const line of lines.slice(close + 1)) {
+	const body = lines.slice(close + 1);
+	const code = codeLines(body);
+	for (const [i, line] of body.entries()) {
 		const heading = /^## Q\d+\b[\s:.—–-]*(.*)$/.exec(line);
 		if (heading) {
 			turns.push({
@@ -115,7 +139,7 @@ export function parseSession(text: string): Session {
 			if (notes.at(-1)?.trim()) notes.push("");
 			continue;
 		}
-		if (/^##\s/.test(line) && turns.length > 0) {
+		if (/^##\s/.test(line) && !code[i] && turns.length > 0) {
 			// Another section, such as a debrief: not part of the last answer.
 			into = notes;
 			if (notes.at(-1)?.trim()) notes.push("");

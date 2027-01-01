@@ -88,8 +88,12 @@ const FIELD_LINE = /^([ \t]*(?:[-*+>][ \t]+)?)\*\*([^*]+?):\*\*[ \t]*([^\n]*)$/;
 
 const MAX_ID = 110;
 
-// What ends a paragraph in Markdown, and so a field that runs on.
-const STARTS_SOMETHING = /^\s*(?:$|[-*+>|#]|\d+[.)]\s|(?:[-*_]\s*){3,}$)/;
+// What ends a paragraph in Markdown, and so a field that runs on: a blank line,
+// a heading, a quote, a list, a table, a rule, or the next label.
+const STARTS_SOMETHING =
+	/^\s*(?:$|#{1,6}(?:\s|$)|>|[-*+]\s|1[.)]\s|\||(?:-\s*){3,}$|(?:\*\s*){3,}$|(?:_\s*){3,}$|=+\s*$)/;
+const endsField = (line: string) =>
+	STARTS_SOMETHING.test(line) || FIELD_LINE.test(line);
 
 interface Block {
 	id: string;
@@ -164,14 +168,20 @@ function scan(text: string): { blocks: Block[]; rows: StoryProblem[] } {
 		const value = m?.[3]?.trim() ?? "";
 		// The first line with a value wins, as in career-ops.
 		if (field && !open.fields.get(field)?.value) {
-			let end = i + 1;
-			while (value && !STARTS_SOMETHING.test(lines[end] ?? "")) end++;
+			const quoted = m?.[1]?.includes(">") ?? false;
+			const rest: string[] = [];
+			// career-ops does not see an Action that only starts a line lower.
+			if (value || field !== "action") {
+				for (const next of lines.slice(i + 1)) {
+					const inner = quoted ? next.replace(/^\s*>\s?/, "") : next;
+					if (endsField(inner)) break;
+					rest.push(inner.trim());
+				}
+			}
 			open.fields.set(field, {
 				line: i,
-				end,
-				value: [value, ...lines.slice(i + 1, end).map((l) => l.trim())].join(
-					" ",
-				),
+				end: i + 1 + rest.length,
+				value: [value, ...rest].join(" ").trim(),
 			});
 		}
 	});

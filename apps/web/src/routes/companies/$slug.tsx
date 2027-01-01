@@ -75,18 +75,24 @@ function CompanyPage() {
 				</div>
 			)}
 
-			{c.prep && Object.keys(c.prep.process).length > 0 && (
-				<Section title="Process">
-					<dl className="grid gap-x-10 gap-y-3 sm:grid-cols-2">
-						{Object.entries(c.prep.process).map(([k, v]) => (
-							<div key={k}>
-								<dt className="text-muted-foreground">{k}</dt>
-								<dd>{v}</dd>
+			{c.prep &&
+				(Object.keys(c.prep.process).length > 0 || c.prep.processNotes) && (
+					<Section title="Process">
+						<dl className="grid gap-x-10 gap-y-3 sm:grid-cols-2">
+							{Object.entries(c.prep.process).map(([k, v]) => (
+								<div key={k}>
+									<dt className="text-muted-foreground">{k}</dt>
+									<dd>{v}</dd>
+								</div>
+							))}
+						</dl>
+						{c.prep.processNotes && (
+							<div className="pt-4">
+								<Markdown>{c.prep.processNotes}</Markdown>
 							</div>
-						))}
-					</dl>
-				</Section>
-			)}
+						)}
+					</Section>
+				)}
 
 			{c.prep && c.prep.rounds.length > 0 && (
 				<Section title="Rounds">

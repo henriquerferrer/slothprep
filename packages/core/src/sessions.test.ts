@@ -51,6 +51,21 @@ describe("sessions", () => {
 		expect(parseSession(serializeSession(s))).toEqual(s);
 	});
 
+	it("keeps code with a heading in it inside the answer", () => {
+		const answer = "like so:\n```sh\n## install first\nnpm i\n```\nand run it.";
+		const body = `## Q1\n**Interviewer:** q\n**Candidate:** ${answer}\n`;
+		expect(parseSession(file("", body)).turns[0]?.answer).toBe(answer);
+		// An open fence must not swallow the questions after it.
+		const open = parseSession(
+			file(
+				"",
+				`${body}\`\`\`\n\n## Q2\n**Interviewer:** r\n**Candidate:** b\n\n## Debrief\nok\n`,
+			),
+		);
+		expect(open.turns.map((t) => t.question)).toEqual(["q", "r"]);
+		expect(open.notes).toContain("## Debrief");
+	});
+
 	it("returns an answer with headings and markers exactly as it was", () => {
 		const answer =
 			"one\n## Q2\n## Summary\n**Interviewer:** x\n\\## Q3\n<!-- competency: y -->";

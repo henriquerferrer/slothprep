@@ -1,16 +1,22 @@
+import { NOT_PREP } from "@slothprep/core/prep-files";
 import { Link } from "@tanstack/react-router";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 /** The page for a link to another career-ops file, if slothprep has one. */
 function pageFor(href: string, folder: string) {
-	const { pathname } = new URL(href, `file:///${folder}/`);
-	const [, sessions, name] =
-		/^\/interview-prep\/(sessions\/)?([^/]+)\.md$/.exec(pathname) ?? [];
-	if (!name) return null;
-	const id = decodeURIComponent(name);
+	let path: string;
+	try {
+		path = decodeURIComponent(new URL(href, `file:///${folder}/`).pathname);
+	} catch {
+		return null;
+	}
+	const [, sessions, id] =
+		/^\/interview-prep\/(sessions\/)?([^/]+)\.md$/.exec(path) ?? [];
+	if (!id) return null;
 	if (sessions) return { to: "/history/$id", params: { id } } as const;
 	if (id === "story-bank") return { to: "/stories" } as const;
+	if (NOT_PREP.has(id)) return null;
 	return { to: "/notes/$id", params: { id } } as const;
 }
 

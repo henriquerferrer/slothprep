@@ -243,6 +243,40 @@ describe("updateStory never damages the rest of the bank", () => {
 		);
 	});
 
+	it.each([
+		"**60%** and shipped it.",
+		"*sixty* percent",
+		"-15% in a month",
+		"#1 in the region",
+		"2024. Then we grew",
+		"+3 points",
+	])("reads on over a line that starts with %s", (rest) => {
+		const text = `### S\n${A} I cut latency by\n${rest}\n\nA note.\n`;
+		expect(parseStoryBank(text).stories[0]?.action).toBe(
+			`I cut latency by ${rest}`,
+		);
+		expect(updateStory(text, "s", { action: "NEW" })).toBe(
+			`### S\n${A} NEW\n\nA note.\n`,
+		);
+	});
+
+	it("reads a quoted field to its end", () => {
+		const text = `### S\n> ${A} one\n> two\n`;
+		expect(parseStoryBank(text).stories[0]?.action).toBe("one two");
+		expect(updateStory(text, "s", { action: "x" })).toBe(`### S\n> ${A} x\n`);
+	});
+
+	it("reads a field whose text starts on the next line", () => {
+		const text = `### S\n**T (Task):**\nI had to decide.\n${A} a\n`;
+		expect(parseStoryBank(text).stories[0]?.task).toBe("I had to decide.");
+		expect(updateStory(text, "s", { task: "x" })).toBe(
+			`### S\n**T (Task):** x\n${A} a\n`,
+		);
+		// career-ops does not see an Action written like that, so neither do we.
+		const hidden = parseStoryBank(`### S\n${A}\nI did it.\n`);
+		expect(hidden.problems[0]?.kind).toBe("no-action");
+	});
+
 	it("does not take a list or another label for the rest of a field", () => {
 		const text = `### S\n${A} a\n- a point\n**R (Result):** r\n**Mood:** good\n> quoted\n`;
 		const story = parseStoryBank(text).stories[0];

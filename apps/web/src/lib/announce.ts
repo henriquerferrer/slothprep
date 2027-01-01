@@ -4,9 +4,18 @@ import { useSyncExternalStore } from "react";
 let message = "";
 const listeners = new Set<() => void>();
 
-export function announce(text: string) {
+let clearing: ReturnType<typeof setTimeout> | undefined;
+
+function say(text: string) {
 	message = text;
 	for (const listener of listeners) listener();
+}
+
+export function announce(text: string) {
+	say(text);
+	// Emptied again, or the same words would not be read out a second time.
+	clearTimeout(clearing);
+	clearing = setTimeout(() => say(""), 3000);
 }
 
 export const useAnnouncement = () =>

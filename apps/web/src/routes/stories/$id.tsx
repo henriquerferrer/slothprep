@@ -173,7 +173,7 @@ function Edit({ story, version }: Opened) {
 					STORY_LIMITS[field] ?? "One of the fields is too long.",
 				);
 			}
-			return saveStory({ data: { id: story.id, ...edit } });
+			return saveStory({ data: { id: story.id, opened: story, ...edit } });
 		},
 		onSuccess: async (result) => {
 			if (!result.saved) return;
@@ -188,16 +188,16 @@ function Edit({ story, version }: Opened) {
 	});
 	// Set when this story was changed by another program since it was opened.
 	const conflict = save.data?.saved === false ? save.data : null;
-	const replaced = Object.entries(save.variables?.patch ?? {}).flatMap(
-		([key]) => {
-			const field = key as keyof typeof FIELD_LABEL;
-			const now = conflict?.story[field];
-			return now === undefined ||
-				JSON.stringify(now) === JSON.stringify(story[field])
-				? []
-				: [{ label: FIELD_LABEL[field], now: [now].flat().join("\n") }];
-		},
-	);
+	/** Fields of an edit that someone else changed too. */
+	const clashes = (patch: StoryPatch) =>
+		(Object.keys(patch) as (keyof typeof FIELD_LABEL)[]).filter(
+			(f) =>
+				conflict &&
+				JSON.stringify(conflict.story[f]) !== JSON.stringify(story[f]),
+		);
+	// The edit as last submitted: what the page has shown the clashes of.
+	const [submitted, setSubmitted] = useState<StoryPatch>({});
+	const replaced = clashes(submitted);
 	// Where the reader was, to go back there when they decide to stay.
 	const lastField = useRef<HTMLElement | null>(null);
 
@@ -225,6 +225,9 @@ function Edit({ story, version }: Opened) {
 					JSON.stringify(v) !== JSON.stringify(story[k as keyof typeof next]),
 			),
 		);
+		setSubmitted(patch);
+		// Something new would be replaced: show it first.
+		if (clashes(patch).some((f) => !replaced.includes(f))) return;
 		save.mutate({ patch, version: conflict?.version ?? version });
 	}
 
@@ -312,11 +315,12 @@ function Edit({ story, version }: Opened) {
 							Your version would replace this text in the file:
 						</p>
 						<dl className="grid gap-3">
-							{replaced.map((r) => (
-								<div key={r.label}>
-									<dt className="text-muted-foreground">{r.label}</dt>
+							{replaced.map((f) => (
+								<div key={f}>
+									<dt className="text-muted-foreground">{FIELD_LABEL[f]}</dt>
 									<dd className="whitespace-pre-line">
-										{r.now || "Nothing. It was removed."}
+										{[conflict?.story[f]].flat().join("\n") ||
+											"Nothing. It was removed."}
 									</dd>
 								</div>
 							))}

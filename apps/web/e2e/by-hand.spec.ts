@@ -70,7 +70,7 @@ test("a prep file keeps its code, its opening text and its report", async ({
 		`${text.replace(/\n## /, "\nRead the queue story first.\n\n## ")}\n## Warm up\n\n\`\`\`py\nfor robot in fleet: robot.stop()\n\`\`\`\n`,
 	);
 	await page.goto("/companies/northwind-robotics-senior-platform-engineer");
-	await page.getByText("Before the first heading").click();
+	await page.getByText("Before the first heading", { exact: true }).click();
 	await expect(page.getByText("Read the queue story first.")).toBeVisible();
 	await page.getByText("Warm up").click();
 	await expect(page.getByText("for robot in fleet")).toBeVisible();
@@ -82,7 +82,7 @@ test("code, quotes and links in a note work in both colour schemes", async ({
 }) => {
 	writeFileSync(
 		at("interview-prep/loops.md"),
-		"# Loops\n\n> Say the invariant first.\n\n```py\nwhile lo < hi: mid = (lo + hi) // 2  # a line that is long enough to need scrolling sideways on any phone\n```\n\n[Stories](story-bank.md), [plan](study-plan.md), [CV](../cv.md), [site](https://example.com)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+		"# Loops\n\n> Say the invariant first.\n\n```py\nwhile lo < hi: mid = (lo + hi) // 2  # a line that is long enough to need scrolling sideways on any phone\n```\n\n[Stories](story-bank.md), [plan](study-plan.md), [CV](../cv.md), [site](https://example.com), [bank](question-bank.md), [odd](caf%E9.md)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
 	);
 	for (const colorScheme of ["light", "dark"] as const) {
 		await page.emulateMedia({ colorScheme });
@@ -94,6 +94,7 @@ test("code, quotes and links in a note work in both colour schemes", async ({
 		).toEqual([]);
 	}
 	await expect(page.getByRole("link", { name: "CV" })).toHaveCount(0);
+	await expect(page.getByRole("link", { name: "bank" })).toHaveCount(0);
 	await expect(page.getByRole("link", { name: "site" })).toHaveAttribute(
 		"target",
 		"_blank",
@@ -225,6 +226,37 @@ test("a save over another change shows what would be replaced", async ({
 	await page.getByRole("button", { name: "Save my changes anyway" }).click();
 	await expect(page.getByRole("link", { name: "Edit story" })).toBeVisible();
 	expect(readFileSync(bank, "utf8")).toContain("**Reflection:** Mine.");
+});
+
+test("saving anyway never replaces a change that was not shown", async ({
+	page,
+}) => {
+	const bank = at("interview-prep/story-bank.md");
+	await page.goto("/stories/six-weeks-to-a-pilot?edit=true");
+	await page.getByLabel("Reflection").fill("Mine.");
+	writeFileSync(
+		bank,
+		readFileSync(bank, "utf8")
+			.replace("Real users on week one saved", "THEIR REFLECTION saved")
+			.replace("The pilot started on the agreed day", "THEIR RESULT started"),
+	);
+	await page.getByRole("button", { name: "Save story" }).click();
+	await expect(page.getByText(/THEIR REFLECTION/)).toBeVisible();
+	await expect(page.getByText(/THEIR RESULT/)).toBeHidden();
+	await page.getByLabel("Result").fill("My result.");
+	await page.getByRole("button", { name: "Save my changes anyway" }).click();
+	await expect(page.getByText(/THEIR RESULT/)).toBeVisible();
+	expect(readFileSync(bank, "utf8")).toContain("THEIR RESULT");
+	await page.getByRole("button", { name: "Save my changes anyway" }).click();
+	await expect(page.getByRole("link", { name: "Edit story" })).toBeVisible();
+	expect(readFileSync(bank, "utf8")).toContain("My result.");
+
+	// The next save is announced too.
+	await expect(page.getByRole("status")).toHaveText("");
+	await page.getByRole("link", { name: "Edit story" }).click();
+	await page.getByLabel("Result").fill("My second result.");
+	await page.getByRole("button", { name: "Save story" }).click();
+	await expect(page.getByRole("status")).toHaveText("Story saved");
 });
 
 test("a failed load says what to do", async ({ page }) => {

@@ -30,28 +30,45 @@ const CLOSE_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
  * example inside one is never read as content. Line numbers are unchanged.
  */
 export function contentLines(text: string): string[] {
-	const lines = splitLines(
-		text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, "")),
+	const fenced = fencedLines(text);
+	return splitLines(withoutComments(text)).map((line, i) =>
+		fenced[i] ? "" : line,
 	);
+}
+
+/** The file's lines as a reader should see them: comments out, code untouched. */
+export function shownLines(text: string): string[] {
+	const fenced = fencedLines(text);
+	const original = splitLines(text);
+	return splitLines(withoutComments(text)).map((line, i) =>
+		fenced[i] ? (original[i] ?? "") : line,
+	);
+}
+
+const withoutComments = (text: string) =>
+	text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""));
+
+function fencedLines(text: string): boolean[] {
 	let fence: string | null = null;
-	return lines.map((line) => {
+	return splitLines(withoutComments(text)).map((line) => {
 		if (fence) {
 			const close = CLOSE_FENCE.exec(line)?.[1];
 			if (close && close[0] === fence[0] && close.length >= fence.length) {
 				fence = null;
 			}
-			return "";
+			return true;
 		}
 		const open = OPEN_FENCE.exec(line);
 		if (open?.[1] && !(open[1][0] === "`" && open[2]?.includes("`"))) {
 			fence = open[1];
-			return "";
+			return true;
 		}
-		return line;
+		return false;
 	});
 }
 
-const TABLE_ROW = /^\s*\|.*\|\s*$/;
+// The closing pipe is optional, as in Markdown.
+const TABLE_ROW = /^\s*\|.*\|/;
 export const isTableRow = (line: string) => TABLE_ROW.test(line);
 
 export function tableCells(line: string): string[] {
@@ -138,6 +155,15 @@ export function splitSections(
 		(part?.raw ?? rawIntro).push(source[i] ?? "");
 	});
 	return { intro, rawIntro, sections };
+}
+
+/** What stands above the first section, without the title, as a section. */
+export function introSection(intro: string[], rawIntro: string[]): Section[] {
+	const body = rawIntro
+		.filter((_, i) => !/^#\s/.test(intro[i] ?? ""))
+		.join("\n")
+		.trim();
+	return body ? [{ title: "Before the first heading", body }] : [];
 }
 
 /** "Interview Intel: Acme — Engineer" to its two halves. */

@@ -154,6 +154,27 @@ describe("tables edited by hand", () => {
 		).toBe("id | laptop");
 	});
 
+	it("reads past a row that was not closed", () => {
+		const rows = parseActiveInterviews(
+			table(
+				"| A | B | C | 2099-01-01 | scheduled\n| D | B | C | 2099-01-02 | | |",
+			),
+		);
+		expect(rows.map((r) => r.company)).toEqual(["A", "D"]);
+	});
+
+	it.each([
+		["2099-03-04 3:00 PM", "2099-03-04T15:00"],
+		["2099-03-04 12:30 am", "2099-03-04T00:30"],
+		["2099-03-04, 3 p.m.", "2099-03-04T15:00"],
+		["2099-03-04 at 12pm", "2099-03-04T12:00"],
+		["2099-03-04 25:00", "2099-03-04"],
+	])("reads %s", (cell, at) => {
+		expect(
+			parseActiveInterviews(table(`| A | B | C | ${cell} | | |`))[0]?.at,
+		).toBe(at);
+	});
+
 	it("reads a time with a one-digit hour", () => {
 		expect(
 			parseActiveInterviews(table("| A | B | C | 2099-03-04 9:30 | | |"))[0]
@@ -173,10 +194,38 @@ describe("prep files edited by hand", () => {
 			"Process Overview",
 			"Technical notes",
 		]);
-		expect(prep.sections[0]?.body).toBe("Read this first.");
-		expect(prep.sections[2]?.body).toBe(
-			"Know this loop:\n\n```py\n## not a heading\nfor x in y: pass\n```\n\nAfter it. <!-- hidden -->",
+		expect(prep.sections[0]?.body).toBe(
+			"**Report:** [001]\n\nRead this first.",
 		);
+		expect(prep.sections[2]?.body).toBe(
+			"Know this loop:\n\n```py\n## not a heading\nfor x in y: pass\n```\n\nAfter it.",
+		);
+	});
+
+	it("keeps comments out of what is shown, but not out of code", () => {
+		const prep = parsePrep(
+			"# Interview Intel: A — B\n<!-- made by x -->\n\n```sh\n# start it\n```\n\n## Todo\n<!-- fill\nin later -->\n\n## Call\nAsk. <!-- salary --> Stop.\n\n```html\n<!-- kept -->\n```\n",
+		);
+		expect(prep.sections.map((s) => s.body)).toEqual([
+			"```sh\n# start it\n```",
+			"",
+			"Ask.  Stop.\n\n```html\n<!-- kept -->\n```",
+		]);
+	});
+
+	it("keeps what the process section says outside its fields", () => {
+		const prep = parsePrep(
+			"# Interview Intel: A — B\n\n## Process Overview\n- **Rounds:** 3\n\nAsk for the panel names.\n\n### Round 1: Screen\n- **Duration:** 30 min\n",
+		);
+		expect(prep.process).toEqual({ Rounds: "3" });
+		expect(prep.processNotes).toBe("Ask for the panel names.");
+	});
+
+	it("keeps the text above a report's first heading", () => {
+		const report = parseReport(
+			"# Evaluation: A — B\n\n**Score:** 4/5\n\nApply before Friday.\n\n## A) Role\nx\n",
+		);
+		expect(report.sections[0]?.body).toContain("Apply before Friday.");
 	});
 
 	it("does not read a round's details as the process", () => {

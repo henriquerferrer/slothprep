@@ -15,19 +15,20 @@ function bank(text: string) {
 		}),
 	};
 }
-const versionIn = (text: string, id: string) => {
+/** What the editor holds from when it opened the story. */
+const openedIn = (text: string, id: string) => {
 	const found = parseStoryBank(text).stories.find((s) => s.id === id);
 	if (!found) throw new Error(`no ${id}`);
-	return versionOf(found);
+	return { version: versionOf(found), opened: found };
 };
 
 describe("saveStoryEdit", () => {
 	it("saves, and passes on what it read so a later change is refused", () => {
 		const text = story("On call", "a");
 		const ws = bank(text);
-		const version = versionIn(text, "on-call");
+		const from = openedIn(text, "on-call");
 		expect(
-			saveStoryEdit(ws, { id: "on-call", version, patch: { action: "b" } }),
+			saveStoryEdit(ws, { id: "on-call", ...from, patch: { action: "b" } }),
 		).toEqual({ saved: true, id: "on-call" });
 		expect(ws.write).toHaveBeenCalledWith(
 			"interview-prep/story-bank.md",
@@ -37,22 +38,22 @@ describe("saveStoryEdit", () => {
 	});
 
 	it("does not mind another story changing length above it", () => {
-		const version = versionIn(story("On call", "a"), "on-call");
+		const from = openedIn(story("On call", "a"), "on-call");
 		const ws = bank(
 			`${story("Other", "x")}\nA note.\n\n${story("On call", "a")}`,
 		);
 		expect(
-			saveStoryEdit(ws, { id: "on-call", version, patch: { action: "b" } })
+			saveStoryEdit(ws, { id: "on-call", ...from, patch: { action: "b" } })
 				.saved,
 		).toBe(true);
 	});
 
 	it("returns what the story says now when it changed", () => {
-		const version = versionIn(story("On call", "a"), "on-call");
+		const from = openedIn(story("On call", "a"), "on-call");
 		const ws = bank(story("On call", "a", "written elsewhere"));
 		const result = saveStoryEdit(ws, {
 			id: "on-call",
-			version,
+			...from,
 			patch: { reflection: "mine" },
 		});
 		expect(result).toMatchObject({
@@ -63,6 +64,7 @@ describe("saveStoryEdit", () => {
 		if (result.saved) return;
 		saveStoryEdit(ws, {
 			id: "on-call",
+			...from,
 			version: result.version,
 			patch: { reflection: "mine" },
 		});
@@ -70,10 +72,10 @@ describe("saveStoryEdit", () => {
 	});
 
 	it("follows a story when another one takes its title above it", () => {
-		const version = versionIn(story("On call", "a"), "on-call");
+		const from = openedIn(story("On call", "a"), "on-call");
 		const ws = bank(story("On call", "someone else") + story("On call", "a"));
 		expect(
-			saveStoryEdit(ws, { id: "on-call", version, patch: { action: "b" } }),
+			saveStoryEdit(ws, { id: "on-call", ...from, patch: { action: "b" } }),
 		).toEqual({ saved: true, id: "on-call-2" });
 		expect(ws.file.text).toBe(
 			story("On call", "someone else") + story("On call", "b"),
@@ -81,17 +83,42 @@ describe("saveStoryEdit", () => {
 	});
 
 	it("refuses when it cannot tell which story was being edited", () => {
-		const version = versionIn(story("On call", "a"), "on-call");
+		const from = openedIn(story("On call", "a"), "on-call");
 		const ws = bank(story("On call", "x") + story("On call", "a changed"));
 		expect(() =>
-			saveStoryEdit(ws, { id: "on-call", version, patch: { action: "b" } }),
-		).toThrow(/more than one story with this title/);
+			saveStoryEdit(ws, { id: "on-call", ...from, patch: { action: "b" } }),
+		).toThrow(/more than one story/);
 		expect(ws.write).not.toHaveBeenCalled();
+	});
+
+	it("refuses a different story that now has the title", () => {
+		const text =
+			story("Outage", "first", "r1") + story("Outage", "second", "r2");
+		const from = openedIn(text, "outage");
+		const ws = bank(story("Outage", "second", "r2"));
+		expect(() =>
+			saveStoryEdit(ws, { id: "outage", ...from, patch: { action: "b" } }),
+		).toThrow(/no longer in your story bank/);
+		expect(ws.write).not.toHaveBeenCalled();
+	});
+
+	it("finds a changed story whose id went to a similar title", () => {
+		const from = openedIn(story("Ship it", "a", "r1"), "ship-it");
+		const ws = bank(
+			story("Ship it!", "other", "r2") + story("Ship it", "a", "changed"),
+		);
+		expect(
+			saveStoryEdit(ws, { id: "ship-it", ...from, patch: { action: "b" } }),
+		).toMatchObject({ saved: false, story: { id: "ship-it-2" } });
 	});
 
 	it("says so when the story is gone", () => {
 		expect(() =>
-			saveStoryEdit(bank(""), { id: "on-call", version: "x", patch: {} }),
+			saveStoryEdit(bank(""), {
+				...openedIn(story("On call", "a"), "on-call"),
+				id: "on-call",
+				patch: {},
+			}),
 		).toThrow(/no longer in your story bank/);
 	});
 });

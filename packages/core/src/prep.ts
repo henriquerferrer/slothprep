@@ -2,8 +2,9 @@ import { z } from "zod";
 import {
 	boldFields,
 	contentLines,
+	introSection,
+	shownLines,
 	splitCompanyRole,
-	splitLines,
 	splitSections,
 } from "./text";
 
@@ -24,6 +25,8 @@ export const PrepSchema = z.object({
 	researched: z.string().nullable(),
 	reportNumber: z.number().int().nullable(),
 	process: z.record(z.string(), z.string()),
+	/** What the process section says outside those fields. */
+	processNotes: z.string(),
 	rounds: z.array(
 		z.object({
 			number: z.number().int(),
@@ -68,7 +71,7 @@ export function parsePrep(text: string): Prep {
 	const { intro, rawIntro, sections } = splitSections(
 		lines,
 		2,
-		splitLines(text),
+		shownLines(text),
 	);
 	const head = boldFields(intro);
 
@@ -115,11 +118,12 @@ export function parsePrep(text: string): Prep {
 		];
 	});
 
-	const process =
-		sections.find((s) => /^Process Overview/i.test(s.title))?.lines ?? [];
-	// The title and the header fields are shown in their own form.
-	const before = rawIntro
-		.filter((l) => !/^#\s/.test(l) && !/^\s*\*\*[^*]+:\*\*/.test(l))
+	const overview = sections.find((s) => /^Process Overview/i.test(s.title));
+	// The rounds can follow as `###` headings inside the same section.
+	const upTo = (overview?.lines.findIndex((l) => /^###/.test(l)) ?? -1) >>> 0;
+	const process = overview?.lines.slice(0, upTo) ?? [];
+	const processNotes = (overview?.raw.slice(0, upTo) ?? [])
+		.filter((_, i) => Object.keys(boldFields([process[i] ?? ""])).length === 0)
 		.join("\n")
 		.trim();
 
@@ -130,13 +134,12 @@ export function parsePrep(text: string): Prep {
 		url: orNull(head.URL?.replace(/^N\/A$/i, "")),
 		researched: orNull(head.Researched),
 		reportNumber: report ? Number(report[1]) : null,
-		process: boldFields(
-			process.slice(0, process.findIndex((l) => /^###/.test(l)) >>> 0),
-		),
+		process: boldFields(process),
+		processNotes,
 		rounds,
 		checklist,
 		sections: [
-			...(before ? [{ title: "Before the first heading", body: before }] : []),
+			...introSection(intro, rawIntro),
 			...sections.map((s) => ({
 				title: s.title,
 				body: s.raw.join("\n").trim(),

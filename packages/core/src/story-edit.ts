@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import type { z } from "zod";
 import {
 	parseStoryBank,
 	type Story,
 	type StoryPatch,
+	StorySchema,
 	updateStory,
 } from "./stories";
 import { STORY_BANK, type Workspace } from "./workspace";
@@ -10,6 +12,19 @@ import { STORY_BANK, type Workspace } from "./workspace";
 /** Names what a story says now, to notice a change between read and save. */
 export const versionOf = ({ line: _, id: __, ...story }: Story) =>
 	createHash("sha256").update(JSON.stringify(story)).digest("hex").slice(0, 16);
+
+const TEXTS = ["situation", "task", "action", "result", "reflection"] as const;
+
+/** The story as the editor opened it, to recognise it after a change. */
+export const OpenedStorySchema = StorySchema.pick({
+	title: true,
+	situation: true,
+	task: true,
+	action: true,
+	result: true,
+	reflection: true,
+});
+export type OpenedStory = z.infer<typeof OpenedStorySchema>;
 
 export type StorySave =
 	{ saved: true; id: string } | { saved: false; story: Story; version: string };
@@ -20,7 +35,12 @@ export type StorySave =
  */
 export function saveStoryEdit(
 	ws: Pick<Workspace, "read" | "write">,
-	edit: { id: string; version: string; patch: StoryPatch },
+	edit: {
+		id: string;
+		version: string;
+		opened: OpenedStory;
+		patch: StoryPatch;
+	},
 ): StorySave {
 	const text = ws.read(STORY_BANK) ?? "";
 	const { stories } = parseStoryBank(text);
@@ -36,15 +56,21 @@ export function saveStoryEdit(
 		});
 		return { saved: true, id: same.id };
 	}
-	if (!named) {
+	// The same title is not enough: it can be another story by now.
+	const changed = stories.filter((s) =>
+		TEXTS.some((f) => s[f] && s[f] === edit.opened[f]),
+	);
+	const titled = changed.filter((s) => s.title === edit.opened.title);
+	const [found, second] = titled.length > 0 ? titled : changed;
+	if (!found) {
 		throw new Error(
-			"This story is no longer in your story bank. Copy what you need from here before you leave.",
+			"This story is no longer in your story bank, or none of its text is the same. Copy what you need from here before you leave.",
 		);
 	}
-	if (stories.filter((s) => s.title === named.title).length > 1) {
+	if (second) {
 		throw new Error(
-			"There is more than one story with this title now, so slothprep cannot tell which one you were editing. Give them different titles in the file. Copy what you need from here first.",
+			"There is more than one story with this title or text now, so slothprep cannot tell which one you were editing. Copy what you need from here, then open the right one.",
 		);
 	}
-	return { saved: false, story: named, version: versionOf(named) };
+	return { saved: false, story: found, version: versionOf(found) };
 }

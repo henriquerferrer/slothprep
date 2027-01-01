@@ -13,6 +13,7 @@ import {
 import { dirname, join, normalize, relative, sep } from "node:path";
 import { careerOpsStatus } from "./career-ops";
 import { type Prep, parsePrep } from "./prep";
+import { NOT_PREP } from "./prep-files";
 import { parseReport, type Report } from "./reports";
 import { parseSession, type Session, SessionFormatError } from "./sessions";
 import { parseStoryBank } from "./stories";
@@ -40,13 +41,6 @@ const READABLE = [
 	/^modes\/(_custom|_profile)\.md$/,
 ];
 // Files in interview-prep/ that are not about one company.
-const NOT_PREP = new Set([
-	"README",
-	"story-bank",
-	"question-bank",
-	"retracted-claims",
-	"interview-prep-guide",
-]);
 const LIVE_STATUS = /^(responded|interview|offer)$/i;
 
 export const STORY_BANK = `${PREP}/story-bank.md`;
