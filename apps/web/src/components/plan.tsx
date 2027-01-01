@@ -2,13 +2,13 @@ import { longDate } from "@slothprep/core/dates";
 import { STANCE_LABEL, STANCES } from "@slothprep/core/plan-labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
 	Button,
 	buttonClass,
 	Empty,
 	ErrorNote,
+	Opens,
 	Section,
 	Tag,
 	type Tone,
@@ -181,13 +181,7 @@ function Question({ slug, q }: { slug: string; q: PlanQuestion }) {
 				</p>
 			)}
 			<details className="group">
-				<summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
-					What a good answer has
-					<ChevronDown
-						aria-hidden
-						className="size-5 text-canopy transition-transform group-open:rotate-180"
-					/>
-				</summary>
+				<Opens>What a good answer has</Opens>
 				<div className="grid gap-x-8 gap-y-4 pt-1 pb-3 md:grid-cols-3">
 					<Lines title="Strong" lines={q.strong} />
 					<Lines title="Weak" lines={q.weak} />

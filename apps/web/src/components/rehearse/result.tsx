@@ -3,7 +3,7 @@ import type { RatingName } from "@slothprep/core/schedule";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { TimeRuler } from "#/components/time-ruler";
-import { ErrorNote, Section } from "#/components/ui";
+import { ErrorNote, Opens, Section } from "#/components/ui";
 import type { Told } from "#/server/rehearse";
 
 const HEADLINE: Record<RatingName, string> = {
@@ -30,7 +30,13 @@ export function Result({
 			<div className="grid max-w-prose gap-5">
 				<div>
 					<p className="font-bold text-3xl">{HEADLINE[told.rating]}</p>
-					<p className="pt-3 text-lg">{told.next}</p>
+					{told.next && <p className="pt-3 text-lg">{told.next}</p>}
+					{told.withheld > 0 && (
+						<p className="pt-3 text-muted-foreground">
+							Something Claude wrote here was left out because it contains a
+							claim you took back or must not make.
+						</p>
+					)}
 				</div>
 				{told.claims.length > 0 && (
 					<ErrorNote>
@@ -80,10 +86,8 @@ export function Result({
 						</Row>
 					)}
 				</dl>
-				<details>
-					<summary className="flex min-h-11 cursor-pointer items-center font-semibold">
-						What you said
-					</summary>
+				<details className="group">
+					<Opens>What you said</Opens>
 					<p className="whitespace-pre-line pb-3">{text}</p>
 				</details>
 				{told.due && <p>Comes back on {longDate(told.due)}.</p>}

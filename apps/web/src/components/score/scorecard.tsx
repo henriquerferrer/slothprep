@@ -95,6 +95,7 @@ export function Scorecard({ id }: { id: string }) {
 			{score && !running && (
 				<Next
 					score={score}
+					company={data.company}
 					due={data.due}
 					dueNow={data.dueNow}
 					progressProblem={data.progressProblem}
@@ -162,11 +163,13 @@ function Verdict({ score, scoredOn }: { score: Score; scoredOn: string }) {
 
 function Next({
 	score,
+	company,
 	due,
 	dueNow,
 	progressProblem,
 }: {
 	score: Score;
+	company: string | null;
 	due: string | null;
 	dueNow: boolean;
 	progressProblem: string | null;
@@ -187,7 +190,10 @@ function Next({
 				{progressProblem && <ErrorNote>{progressProblem}</ErrorNote>}
 				<Link
 					to="/mock"
-					search={{ ask: weakest.question }}
+					search={{
+						ask: weakest.question,
+						...(company && { company }),
+					}}
 					className={buttonClass()}
 				>
 					Practise it now
@@ -207,6 +213,7 @@ const STATUS: Record<string, readonly [string, Tone]> = {
 /** What the score says about one answer, shown below it. */
 export function AnswerNote({ answer }: { answer: Score["answers"][number] }) {
 	const { status, gap, quote, next, measures: m } = answer;
+	const names = answer.names.length > 0 ? answer.names : (m?.names ?? []);
 	const [label, tone] = (status && STATUS[status]) || [null, "plain" as Tone];
 	return (
 		<div className="grid max-w-prose gap-2 border-control border-l-4 bg-sunken px-5 py-4">
@@ -233,9 +240,9 @@ export function AnswerNote({ answer }: { answer: Score["answers"][number] }) {
 					{total(m.hedges) === 1 ? "" : "s"}. I {m.i}, we {m.we}.
 				</p>
 			)}
-			{m && m.names.length > 0 && (
+			{names.length > 0 && (
 				<p className="text-clay">
-					You said a name to keep to yourself: {m.names.join(", ")}.
+					You said a name to keep to yourself: {names.join(", ")}.
 				</p>
 			)}
 		</div>

@@ -95,6 +95,11 @@ export function scoreState(id: string) {
 		/** The session was edited after it was scored. */
 		stale: score !== null && score.graded !== fingerprint(session),
 		answers: session.turns.filter((t) => t.answer.trim()).length,
+		/** To practise for the same company again. */
+		company:
+			workspace()
+				.companies()
+				.find((c) => c.sessionIds.includes(id))?.slug ?? null,
 	};
 }
 

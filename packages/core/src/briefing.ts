@@ -1,3 +1,4 @@
+import { withoutContact, withoutContactDetails } from "./contact";
 import { mentions } from "./names";
 import type { Round } from "./sessions";
 import { contentLines, singleLine } from "./text";
@@ -29,30 +30,6 @@ export function interviewerBriefing(ws: Workspace, slug: string | null) {
 	]
 		.filter((p) => p !== null)
 		.join("\n\n");
-}
-
-const CONTACT = [
-	/(?:mailto:)?[\w.+-]+\s*(?:@|[[(]\s*at\s*[\])])\s*[\w-]+(?:\s*(?:\.|[[(]\s*dot\s*[\])])\s*[\w-]+)*/gi,
-	/(?:https?:\/\/|www\.)\S+/gi,
-	// An address without https: with a path, or with a common ending.
-	/(?<![\w@])(?:[a-z0-9-]+\.)+[a-z]{2,}\/\S*/gi,
-	/(?<![\w@])(?:[a-z0-9-]+\.)+(?:com|org|dev|me|app|co|pt|de|uk|eu|es|fr)\b/gi,
-	/\+\d[\d\s().-]{6,}\d/g,
-	/(?<![\w-])\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])/g,
-	/(?<![\w-])0\d{2,4}[ /-]?\d{5,8}(?![\w-])/g,
-];
-const withoutContact = (line: string) =>
-	CONTACT.reduce((l, c) => l.replace(c, ""), line.replace(/\u00a0/g, " "));
-
-/** The lines above the first section of a CV are how to reach its owner. */
-function withoutHeader(cv: string): string {
-	const lines = cv.split("\n");
-	const first = lines.findIndex((l) => /^##\s/.test(l));
-	return lines
-		.filter(
-			(l, i) => i >= first || !(/\d|[|·•]/.test(l) || withoutContact(l) !== l),
-		)
-		.join("\n");
 }
 
 /**
@@ -111,7 +88,7 @@ export function voiceBriefing(
 			),
 			1_200,
 		),
-		part("My CV", clean(cv && withoutHeader(cv)), 2_800),
+		part("My CV", clean(cv && withoutContactDetails(cv)), 2_800),
 	]
 		.filter((p) => p !== null)
 		.join("\n\n");

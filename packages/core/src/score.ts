@@ -3,6 +3,7 @@ import { z } from "zod";
 import { askJson } from "./claude";
 import { localDate } from "./dates";
 import { type AnswerMeasures, measureAnswer } from "./measure";
+import { mentions } from "./names";
 import { checkedText, type Quote, verifyQuote } from "./quotes";
 import { DIMENSIONS, type DimensionId, RUBRIC_VERSION } from "./rubric";
 import {
@@ -120,6 +121,8 @@ export const ScoreSchema = z.object({
 			quote: z.string().nullable(),
 			next: z.string().nullable(),
 			measures: MeasuresSchema.nullable(),
+			/** Confidential names that were said. Older scores have them above. */
+			names: z.array(z.string()).default([]),
 		}),
 	),
 	/** Quotes and sentences left out because nobody said what they quote. */
@@ -186,7 +189,8 @@ Rules:
 - "quotes" are one to three passages from the candidate's answers, copied word for word, at least three words long, with the number of their question. Never quote the interviewer and never join separate passages. Every quote is checked against the transcript. Put no quotes in "why", "gap" or "reason".
 - "question" is one new interview question that makes the candidate practise this dimension. Not one from the transcript and not a rewording of one.
 - Give every answer exactly once. "gap" is the first thing an interviewer would miss, in one sentence, or null if nothing is missing. "quote" is the passage the gap is about, copied word for word, or null. "next" is one concrete thing to do differently next time. Never write the answer for them and never suggest facts they did not mention.
-- "measured" holds counts made by a program. Use them for delivery; do not count anything yourself and do not repeat the numbers. If an answer's list of names is not empty, the candidate said a name they must keep confidential: make that the gap.
+- "measured" holds counts made by a program. Use them for delivery; do not count anything yourself and do not repeat the numbers.
+- If an answer comes with "names", the candidate said a name they must keep confidential: make that the gap.
 - Some answers were typed, so ignore spelling. Judge length by the words, not by the typing time.
 - "call" is hire only if you would argue for this candidate at this level in the committee, on this interview alone. "reason" says what decided it in one or two sentences. Confidence is low when the interview was too short or too narrow to tell.`;
 
@@ -218,6 +222,9 @@ export function gradePrompt(
 			interviewer: t.question,
 			candidate: t.answer,
 			...(measures && { measured: measures[i] }),
+			...(names.some((n) => mentions(t.answer, n)) && {
+				names: names.filter((n) => mentions(t.answer, n)),
+			}),
 		})),
 	});
 }
@@ -288,6 +295,7 @@ export function scoreOf(
 				quote: quote?.question === i + 1 ? quote.text : null,
 				next: a?.next ?? null,
 				measures: measures?.[i] ?? null,
+				names: (opts.names ?? []).filter((n) => mentions(said[i] ?? "", n)),
 			};
 		}),
 		droppedQuotes,
@@ -325,7 +333,20 @@ export async function gradeSession(
 	});
 }
 
+/**
+ * Three questions make a mock interview a whole one. Where nobody wrote down
+ * what was a follow-up, it takes more answers to be sure.
+ */
+const isWhole = ({ questions, turns }: Session) =>
+	questions === undefined ? turns.length >= 5 : questions >= 3;
 const BY_LEVEL = ["again", "hard", "good", "easy"] as const;
+
+/** What an interview counts as, or null when it is not a whole one. */
+function mockRating(session: Session, score: Score): RatingName | null {
+	if (session.source !== "mock" || !isWhole(session)) return null;
+	if (score.confidence === "low") return "hard";
+	return score.call === "hire" ? "good" : "again";
+}
 
 const results = (p: Progress) =>
 	Object.values(p.items).flatMap((i) => i.history);
@@ -346,16 +367,23 @@ export function countScores(
 			a.session.date.localeCompare(b.session.date) ||
 			a.score.at.localeCompare(b.score.at),
 	);
+	const counted = new Map(
+		results(progress).flatMap((r) => (r.scoredAt ? [[r.ref, r] as const] : [])),
+	);
+	const mocks = new Map(
+		Object.values(progress.items)
+			.filter((i) => i.kind === "mock")
+			.flatMap((i) => i.history.map((r) => [r.ref, r.rating] as const)),
+	);
+	const ids = new Set(inOrder.map(({ id }) => id));
 	const upToDate =
-		inOrder.every(({ id, score }) =>
-			results(progress).some((r) => r.ref === id && r.scoredAt === score.at),
+		inOrder.every(
+			({ id, session, score }) =>
+				counted.get(id)?.scoredAt === score.at &&
+				// An older version had other rules for these.
+				(mocks.get(id) ?? null) === mockRating(session, score),
 		) &&
-		results(progress).every(
-			(r) =>
-				!r.scoredAt ||
-				unreadable.has(r.ref) ||
-				inOrder.some(({ id }) => id === r.ref),
-		);
+		[...counted.keys()].every((ref) => unreadable.has(ref) || ids.has(ref));
 	if (upToDate) return progress;
 	// Each one depends on those before it, so all are counted again in order.
 	let p = results(progress)
@@ -379,7 +407,8 @@ export function countScores(
 			seconds,
 			scoredAt: score.at,
 		});
-		if (session.source === "mock") {
+		const rating = mockRating(session, score);
+		if (rating) {
 			p = record(
 				p,
 				{
@@ -387,13 +416,7 @@ export function countScores(
 					kind: "mock",
 					title: session.company,
 				},
-				result(
-					score.call === "hire"
-						? "good"
-						: score.confidence === "low"
-							? "hard"
-							: "again",
-				),
+				result(rating),
 			);
 		}
 		for (const d of score.dimensions) {

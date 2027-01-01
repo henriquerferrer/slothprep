@@ -266,7 +266,41 @@ describe("mock", () => {
 	});
 });
 
+describe("the end and the plan", () => {
+	it("takes no answer after the interview has ended, and says why", async () => {
+		const m = mocks();
+		const { id } = m.start(setup, "B");
+		replies = [Q("One?")];
+		await m.next(id);
+		m.finish(id);
+		expect(() => m.answer(id, "Too late.", 5, 0)).toThrow(
+			/ended.*Copy it.*reload/s,
+		);
+		expect(m.get(id)?.turns[0]?.answer).toBeNull();
+	});
+
+	it("asks every question it was told to ask", () => {
+		const focus = ["a?", "b?", "c?", "d?"];
+		const mock = mocks().start({ ...setup, questions: 2, focus }, "B");
+		expect(mock.setup.questions).toBe(4);
+	});
+});
+
 describe("toSession", () => {
+	it("says how many questions were answered, without the follow-ups", async () => {
+		const m = mocks();
+		const { id } = m.start(setup, "B");
+		replies = [Q("One?"), "[follow-up]\nWhy?", Q("Two?")];
+		await m.next(id);
+		m.answer(id, "Answer one.", 10);
+		await m.next(id);
+		m.answer(id, "Answer why.", 10);
+		await m.next(id);
+		const back = parseSession(serializeSession(toSession(m.finish(id))));
+		expect(back.questions).toBe(1);
+		expect(back.turns).toHaveLength(2);
+	});
+
 	it("writes what was said in the format core reads", async () => {
 		const m = mocks();
 		const { id } = m.start(setup, "B");

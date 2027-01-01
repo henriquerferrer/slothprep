@@ -247,6 +247,28 @@ describe("a score", () => {
 		expect(gradePrompt(session, "")).toContain('"measured"');
 	});
 
+	it("looks for names to keep quiet in every answer, also of an import", () => {
+		const { delivery: _, answer_seconds: __, ...rest } = session;
+		const told = SessionSchema.parse({ ...rest, source: "debrief" });
+		const names = ["Old Service"];
+		for (const s of [told, session]) {
+			const made = scoreOf(s, grade(), { ...options, names });
+			expect(made.answers.map((a) => a.names)).toEqual([["Old Service"], []]);
+			const [first, second] = JSON.parse(gradePrompt(s, "", names)).transcript;
+			expect(first.names).toEqual(["Old Service"]);
+			expect(second.names).toBeUndefined();
+		}
+	});
+
+	it("does not show a quote from another answer beside this one", () => {
+		const [a] = grade().answers;
+		if (!a) throw new Error("no answer");
+		const s = score({
+			answers: [{ ...a, question: 2, quote: "we kept the old service" }],
+		});
+		expect(s.answers[1]?.quote).toBeNull();
+	});
+
 	it("keeps the rubric it was made with and survives its file", () => {
 		const s = score();
 		expect(s.rubric.dimensions.map((d) => d.id)).toEqual(
@@ -291,7 +313,7 @@ describe("grading", () => {
 describe("what comes back", () => {
 	const entry = (id: string, s: Score, source = "mock" as const) => ({
 		id,
-		session: { ...session, source, date: `2099-02-0${id}` },
+		session: { ...session, source, date: `2099-02-0${id}`, questions: 3 },
 		score: { ...s, session: id },
 	});
 
@@ -379,6 +401,56 @@ describe("what comes back", () => {
 		expect(countScores(inOrder, [recent], new Set(["3"]))).toBe(inOrder);
 		// A deleted session no longer counts.
 		expect(countScores(inOrder, [recent])).toEqual(first);
+	});
+
+	it("counts only whole interviews with a sure enough grade as a mock", () => {
+		const mockOf = (s: Score, questions?: number) => {
+			const e = entry("3", s);
+			const p = countScores(emptyProgress(), [
+				{ ...e, session: { ...e.session, questions } },
+			]);
+			return p.items["mock:halcyon-health"]?.history.map((r) => r.rating);
+		};
+		expect(mockOf(score(), 3)).toEqual(["good"]);
+		// Practising one question again says nothing about a whole interview.
+		expect(mockOf(score(), 1)).toBeUndefined();
+		expect(mockOf(score(), 2)).toBeUndefined();
+		// From before the number was written down, or from another program, which
+		// does not say what was a follow-up.
+		expect(mockOf(score())).toBeUndefined();
+		const turns = Array.from({ length: 5 }, () => session.turns).flat();
+		const e = entry("3", score());
+		const long = { ...e.session, questions: undefined, turns };
+		expect(
+			countScores(emptyProgress(), [{ ...e, session: long }]).items[
+				"mock:halcyon-health"
+			],
+		).toBeDefined();
+		expect(mockOf(score({ confidence: "low" }), 3)).toEqual(["hard"]);
+	});
+
+	it("counts again what an older version counted differently", () => {
+		const e = entry("3", score({ confidence: "low" }));
+		const p = countScores(emptyProgress(), [e]);
+		const old = structuredClone(p);
+		const [result] = old.items["mock:halcyon-health"]?.history ?? [];
+		if (!result) throw new Error("no result");
+		result.rating = "good";
+		expect(countScores(old, [e])).toEqual(p);
+	});
+
+	it("dates an old session by the day it was held, not the day of its score", () => {
+		const late = { ...score(), at: "2099-03-01T10:00:00.000Z" };
+		const p = countScores(emptyProgress(), [entry("3", late)]);
+		const at = p.items["question:evidence"]?.history[0]?.at ?? "";
+		expect(at.slice(0, 10)).toBe("2099-02-03");
+	});
+
+	it("keeps what an unreadable session counted when another is new", () => {
+		const p = countScores(emptyProgress(), [entry("3", score())]);
+		const q = countScores(p, [entry("4", score())], new Set(["3"]));
+		const refs = q.items["question:evidence"]?.history.map((r) => r.ref);
+		expect(refs?.sort()).toEqual(["3", "4"]);
 	});
 
 	it("does not count a real interview as a mock", () => {

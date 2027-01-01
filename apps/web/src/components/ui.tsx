@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { ChevronDown } from "lucide-react";
 import { type ComponentProps, type ReactNode, useId } from "react";
 import { cn } from "#/lib/utils";
 
@@ -163,6 +164,19 @@ export function Field({
 			{hint && <span className="block text-muted-foreground">{hint}</span>}
 			<span className="mt-1.5 block">{children}</span>
 		</label>
+	);
+}
+
+/** The line that opens a `<details className="group">`. */
+export function Opens({ children }: { children: ReactNode }) {
+	return (
+		<summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
+			{children}
+			<ChevronDown
+				aria-hidden
+				className="size-5 text-canopy transition-transform group-open:rotate-180"
+			/>
+		</summary>
 	);
 }
 

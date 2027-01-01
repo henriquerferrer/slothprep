@@ -83,7 +83,8 @@ test("a finished mock is scored and its weakest point comes back", async ({
 			.getByRole("region", { name: "Are you ready?" })
 			.getByRole("listitem")
 			.filter({ hasText: "mock interviews" }),
-	).toContainText("0 of 2");
+		// One question is practice, not an interview.
+	).toContainText("Not measured yet");
 });
 
 test("a pasted transcript is imported and scored on content only", async ({

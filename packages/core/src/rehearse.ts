@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { claimedIn } from "./claims";
+import { claimedIn, makesClaim, related } from "./claims";
 import { askJson } from "./claude";
 import { countWords, speakingSeconds } from "./measure";
-import { numbersIn } from "./numbers";
+import { type Amount, numbersIn } from "./numbers";
 import { verifyQuote } from "./quotes";
 import { MODES, type Mode } from "./rehearsal-modes";
 import type { RatingName } from "./schedule";
@@ -40,15 +40,39 @@ export interface Telling extends Verdict {
 	numbers: string[];
 	/** Claims the user must not make, and made. */
 	claims: string[];
+	/** Lines of advice left out because they contain such a claim. */
+	withheld: number;
+}
+
+const same = (a: Amount, b: Amount) => a.value === b.value && a.unit === b.unit;
+
+/** Numbers of a story's result that only stand for a claim taken back. */
+function bannedNumbers(result: string, claim: string): Amount[] {
+	const own = numbersIn(claim);
+	const clauses = /(?<=[.!?])\s+|\n+|[,;:]\s+|\s+(?:and|but|while|so|which)\s+/;
+	return result.split(clauses).flatMap((clause) => {
+		// Words like "one" are in all advice.
+		const here = numbersIn(clause).filter((n) => /\d/.test(n.raw));
+		// "Cut hosting costs" was taken back, so by how much was too.
+		if (own.length === 0) return makesClaim(clause, claim) ? here : [];
+		return related(clause, claim)
+			? here.filter((n) => own.some((o) => same(n, o)))
+			: [];
+	});
 }
 
 /** Numbers in the story's result that a telling leaves out. */
-export function missingNumbers(story: Story, text: string): string[] {
-	const said = numbersIn(text);
+export function missingNumbers(
+	story: Story,
+	text: string,
+	/** Numbers that belong to a claim the user took back. */
+	banned: readonly Amount[] = [],
+): string[] {
+	const said = [...numbersIn(text), ...banned];
 	const missing = numbersIn(story.result)
 		// Words like "one of them" are not results.
 		.filter((n) => /\d/.test(n.raw))
-		.filter((n) => !said.some((s) => s.value === n.value && s.unit === n.unit));
+		.filter((n) => !said.some((s) => same(s, n)));
 	return [...new Set(missing.map((n) => n.raw))];
 }
 
@@ -58,20 +82,36 @@ export function tellingOf(
 	verdict: Verdict,
 	retracted: readonly string[],
 ): Telling {
+	const claims = [...new Set([...retracted, ...story.doNotClaim])];
+	// The story can still contain a claim that was taken back later.
+	let withheld = 0;
+	const banned = claims.flatMap((c) => bannedNumbers(story.result, c));
+	const allowed = (line: string) => {
+		const ok =
+			!claims.some((c) => makesClaim(line, c)) &&
+			!numbersIn(line).some((n) => banned.some((b) => same(n, b)));
+		if (!ok) withheld++;
+		return ok;
+	};
 	return {
 		...verdict,
-		changed: verdict.changed.filter((c) =>
-			verifyQuote({ question: 1, text: c.said }, [input.text]),
+		kept: verdict.kept.filter(allowed),
+		missing: verdict.missing.filter(allowed),
+		next: allowed(verdict.next) ? verdict.next : "",
+		changed: verdict.changed.filter(
+			(c) =>
+				allowed(c.story) &&
+				verifyQuote({ question: 1, text: c.said }, [input.text]),
 		),
 		mode: input.mode,
 		words: countWords(input.text),
 		seconds: input.seconds ?? speakingSeconds(input.text),
 		limit: MODES[input.mode].seconds,
 		// A challenge is about one point, so the numbers need not come up.
-		numbers: input.mode === "hostile" ? [] : missingNumbers(story, input.text),
-		claims: [...new Set([...retracted, ...story.doNotClaim])].filter((c) =>
-			claimedIn(input.text, c),
-		),
+		numbers:
+			input.mode === "hostile" ? [] : missingNumbers(story, input.text, banned),
+		claims: claims.filter((c) => claimedIn(input.text, c)),
+		withheld,
 	};
 }
 
@@ -106,6 +146,7 @@ Return:
 - "missing": only points whose absence weakens this answer to this question, most important first, at most four, a few words each. In one minute, much may go.
 - "changed": facts told differently from the story. "said" is copied word for word from what they said, "story" is what the story says. Different wording is not a change. If there is none, an empty list.
 - "next": one concrete thing to do differently next time, in one sentence to the candidate ("you"). Never suggest a fact that is not in the story.
+"claims" are things they must not say, even where the story says so. Never advise one, never call one missing, and never count leaving one out or saying something else as a change.
 What they said may be a transcript of speech, so ignore spelling and false starts. Do not count words or time.`;
 
 interface Ask {
@@ -128,6 +169,7 @@ export async function checkTelling(
 			asked: input.question,
 			limitSeconds: MODES[input.mode].seconds,
 			rules: opts.rules,
+			claims: [...new Set([...opts.retracted, ...story.doNotClaim])],
 			story: storyFor(story),
 			said: input.text,
 		}),
