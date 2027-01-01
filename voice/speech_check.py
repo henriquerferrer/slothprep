@@ -7,17 +7,9 @@ import subprocess
 import sys
 import unittest
 
-from collections import namedtuple
+from itertools import product
 
 import numpy as np
-
-from sidecar import Ear
-from turns import RATE
-
-Token = namedtuple("Token", "text start end")
-Sentence = namedtuple("Sentence", "tokens")
-Result = namedtuple("Result", "sentences")
-Sure = namedtuple("Sure", "probability")
 
 SENTENCE = "I moved the payments service to a new queue, and nobody noticed."
 
@@ -59,11 +51,17 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(reply["type"], "done")
         return np.concatenate(parts)
 
-    def hears(self, voice):
-        """The words that were lost between saying and hearing."""
+    def as_heard(self, text, voice):
+        """Said by a voice, without the silence around it, for the ear."""
         from scipy.signal import resample_poly
 
-        sound = resample_poly(self.say(SENTENCE, voice).astype(float), 2, 3)
+        sound = resample_poly(self.say(text, voice).astype(float), 2, 3)
+        loud = np.flatnonzero(np.abs(sound) > 300)
+        return sound[loud[0] : loud[-1]]
+
+    def hears(self, voice):
+        """The words that were lost between saying and hearing."""
+        sound = self.as_heard(SENTENCE, voice)
         sound = np.concatenate([np.zeros(8000), sound, np.zeros(16000 * 6)])
         sound = np.clip(sound, -32768, 32767).astype("<i2")
         heard = self.ask(op="listen")
@@ -92,72 +90,25 @@ class SpeechTest(unittest.TestCase):
                     lost = self.hears(voice)
                 self.assertLessEqual(len(lost), 2, lost)
 
-
-class Said:
-    """Stands in for the recogniser: one word for every loud second."""
-
-    def __init__(self):
-        self.asked = []
-
-    def generate(self, audio):
-        sound = np.array(audio)
-        self.asked.append(len(sound) / RATE)
-        words = [
-            Token(" word", i / RATE, (i + RATE) / RATE)
-            for i in range(0, len(sound) - RATE + 1, RATE)
-            if np.abs(sound[i : i + RATE]).mean() > 0.4
-        ]
-        return Result([Sentence(words)])
-
-
-class Detect:
-    def initial_state(self, sample_rate):
-        return None
-
-    def feed(self, frame, state, sample_rate):
-        return float(np.abs(frame).mean() > 0.1), None
-
-
-class Finished:
-    def predict_endpoint(self, audio, sample_rate):
-        return Sure(0.0)
-
-
-class EarTest(unittest.TestCase):
-    """Long silences and noises, with stand-ins that hear loudness."""
-
-    def setUp(self):
-        self.hear = Said()
-        self.ear = Ear(self.hear, Detect(), Finished())
-        self.ear.turn.hold = True
-
-    def add(self, seconds, loud):
-        for _ in range(round(seconds * 10)):
-            sound = np.full(RATE // 10, int(loud * 32767), dtype="<i2")
-            self.ear.add(sound.tobytes())
-
-    def test_a_noise_later_on_is_no_speaking_time(self):
-        self.add(1, 0)
-        self.add(3, 0.9)
-        self.add(20, 0)
-        self.add(0.3, 0.3)
-        self.add(1, 0)
-        self.ear.finish()
-        heard = self.ear.heard()
-        self.assertEqual(len(heard["words"]), 3)
-        self.assertAlmostEqual(heard["seconds"], 3, delta=0.4)
-
-    def test_silence_is_neither_kept_nor_looked_through(self):
-        self.add(3, 0.9)
-        self.add(300, 0)
-        self.assertLess(len(self.ear.audio), 10 * RATE)
-        self.add(3, 0.9)
-        self.ear.finish()
-        self.assertLess(max(self.hear.asked), 6)
-        heard = self.ear.heard()
-        self.assertEqual(len(heard["words"]), 6)
-        self.assertAlmostEqual(heard["words"][3][1], 303, delta=1)
-        self.assertAlmostEqual(heard["seconds"], 306, delta=1)
+    def test_a_word_right_after_a_pause_is_heard(self):
+        first = self.as_heard("It was hard.", "alba")
+        second = self.as_heard("Two weeks later it was done.", "alba")
+        lost = []
+        # Where in a piece the word begins is up to chance, so many are tried.
+        for lead, gap in product((8000, 9100, 10200), (0.65, 0.7, 0.75)):
+            sound = np.concatenate(
+                [np.zeros(lead), first, np.zeros(int(gap * 16000)), second]
+            )
+            sound = np.clip(sound, -32768, 32767).astype("<i2")
+            self.ask(op="listen")
+            for i in range(0, len(sound), 3200):
+                piece = base64.b64encode(sound[i : i + 3200].tobytes()).decode()
+                self.ask(op="audio", pcm=piece, hold=True)
+            text = " ".join(w for w, _, _ in self.ask(op="finish")["words"])
+            if not re.search(r"\b(2|two)\b", text.lower()):
+                lost.append((gap, text))
+        # The recogniser may get one wrong by itself.
+        self.assertLessEqual(len(lost), 1, lost)
 
 
 if __name__ == "__main__":

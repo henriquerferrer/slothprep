@@ -9,6 +9,9 @@ const WHY: Record<string, string> = {
 		"Another program is using the microphone. Close it and try again, or type your answer.",
 };
 
+/** So long without a single sample is no silence. */
+const DEAD_MS = 5000;
+
 /** Sent together: often enough to react, seldom enough to keep up. */
 const PIECE = HEARING_RATE / 5;
 
@@ -37,7 +40,12 @@ export async function openMicrophone() {
 				"The microphone did not start. Try again, or type your answer.",
 		);
 	}
-	const context = new AudioContext({ sampleRate: HEARING_RATE });
+	// Nothing is played, so it must not depend on the speakers. Browsers that do
+	// not know this option pass over it.
+	const context = new AudioContext({
+		sampleRate: HEARING_RATE,
+		sinkId: { type: "none" },
+	} as AudioContextOptions);
 	const close = () => {
 		for (const track of stream.getTracks()) track.stop();
 		void context.close().catch(() => {});
@@ -94,9 +102,18 @@ export async function openMicrophone() {
 		/** What came since the last call, or null when it is over. */
 		async take(): Promise<Int16Array | null> {
 			while (recording && size() < PIECE) {
-				await new Promise<void>((r) => {
-					wake = r;
+				const alive = await new Promise<boolean>((r) => {
+					const dead = setTimeout(() => r(false), DEAD_MS);
+					wake = () => {
+						clearTimeout(dead);
+						r(true);
+					};
 				});
+				if (!alive) {
+					throw new Error(
+						"No sound comes from the microphone. Choose another one in the settings of your computer, or type your answer.",
+					);
+				}
 			}
 			if (size() === 0) return null;
 			const all = new Int16Array(size());

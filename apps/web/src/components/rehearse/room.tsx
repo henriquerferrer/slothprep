@@ -137,7 +137,7 @@ export function RehearsalRoom({
 		onOver: () => box.current?.focus(),
 	});
 	const recording = mic.state !== "off";
-	const seconds = kept && secondsWith(kept.said, kept.text);
+	const seconds = mic.seconds ?? (kept && secondsWith(kept.said, kept.text));
 	const ready =
 		!recording && Boolean(kept?.text.trim() && kept.story && question);
 	const send = () => {
@@ -205,7 +205,9 @@ export function RehearsalRoom({
 								});
 							}}
 							onKeyDown={(e) => {
-								if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
+								if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+								if (recording) mic.stop();
+								else send();
 							}}
 							className={`${inputClass} text-lg leading-relaxed disabled:opacity-55`}
 						/>

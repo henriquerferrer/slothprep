@@ -1,0 +1,85 @@
+## A. Code
+
+### A1. Words are lost when someone goes on after a pause of about 0.7 to 0.9 seconds
+- **Severity:** high
+- **Lens:** data-integrity
+- **Where:** `voice/sidecar.py:125` and `:130` (`Ear.write`)
+- **Situation:** the speaker stops between two sentences for a little longer than the 0.7 s that count as a pause, then goes on.
+- **What happens:** `write()` sends everything received so far to the recogniser, including sound the voice detector has not looked at yet. It then marks all of it as written (`self.written = len(self.audio)`). If the next word began in that last piece, or just before the detector noticed it, its beginning is cut off and the word is missing or wrong. Lost words can be numbers or "not", so the grader and the number check judge something the user did not say.
+- **Reproduced:** yes, with the real models and synthesized speech. I used two sentences with a measured gap, pieces of 0.2 s and three offsets for each gap.
+  - "Two weeks later it was done" became "weeks later it was done" in 5 of 9 runs with gaps of 0.75 to 0.85 s.
+  - "Forty percent of the tickets" became "percent of the tickets" in 1 of 3 runs at 0.7 s.
+  - "Not everyone agreed" became "no everyone agrees" in 1 of 3 runs at 0.7 s.
+  - Three of the ten sentences clearly lost or damaged their first word this way. Other differences were ordinary recogniser variation.
+- **Fix:** transcribe only up to `self.seen`, and keep a short lead for the next part: `self.written = max(self.written, self.seen - LEAD)`. In a patched copy, the same ten sentences lost no number, "not" or "I" in this way. A leading "uh" was still sometimes dropped, also at long gaps, so that has another cause. The speech was synthesized again for that run, so it is strong evidence but not an exact before and after. Add a test with a gap of 0.7 to 0.9 s.
+
+### A2. The microphone stays open without limit after "Stop and check the text"
+- **Severity:** medium
+- **Lens:** authz (microphone), api-contract
+- **Where:** `apps/web/src/lib/audio/use-microphone.ts:47-53` and `:104-108`; `apps/web/src/components/mock/room.tsx:74`
+- **Situation:** in an out-loud interview the user presses "Stop and check the text", then edits or walks away. From the code, the same holds when the "End the interview" question is open, or when the interviewer failed and "Try again" is showing.
+- **What happens:** `cancel()` keeps the microphone open because `stay()` is true. The three quiet minutes are only counted inside the listening loop, which has ended. The browser keeps showing that the page uses the microphone, and the page does not say so. Nothing is recorded or sent. The README promises that it "switches itself off after three minutes without a voice". This is not the accepted case: here it never closes.
+- **Reproduced:** yes for "Stop and check the text", in headless Chromium with a made-up microphone. The track was still live after 210 s, with no message. The other two states were only read.
+- **Fix:** start a three-minute timer whenever the microphone is kept open without listening, and close it when the timer ends. Close it at once for "check", for the end question and when stuck.
+
+### A3. No test that runs in CI covers what the speech program does with sound
+- **Severity:** medium
+- **Lens:** test-integrity
+- **Where:** `voice/sidecar.py` (class `Ear`, `say`); `voice/speech_check.py:120-164`; `packages/core/src/voice.test.ts` (only runs `test_turns`)
+- **Situation:** someone changes how sound is cut, kept or stopped.
+- **What happens:** four deliberate breaks went unnoticed by the unit tests, and by the `EarTest` class that only runs during `just voice-setup`:
+  - a noise without words ends the answer;
+  - the lead before the first word is thrown away;
+  - one second of sound is skipped after every pause;
+  - "hush" no longer stops the speech.
+- **Reproduced:** yes, one break at a time, each restored. I did not run the real-model `SpeechTest` against these breaks.
+- **Fix:** move `Ear` into a file that needs only numpy or plain lists, run its stand-in tests in CI, and add cases for these four and for A1.
+
+### A4. Recovery rules of the speech connection are not tested
+- **Severity:** low
+- **Lens:** test-integrity
+- **Where:** `packages/core/src/voice.ts:108`, `:149`, `:172`; `apps/web/src/server/voice.server.ts` (`listening`)
+- **Situation:** a later change to restarts, timeouts or the rule of one microphone at a time.
+- **What happens:** three breaks in `voice.ts` passed all unit tests: an old crash is never forgotten, a stuck program is not killed after a timeout, and the program is closed while a request is open. The "Another tab uses the microphone" refusal has no unit or e2e test. It did work when I tried it.
+- **Reproduced:** yes for the three breaks. The missing tab test was found by searching.
+- **Fix:** make the "steady" time an option like `idleMs` and test it. After a timeout, check that a second process starts. Test a slow request together with a short `idleMs`. Add one e2e with two pages.
+
+## What held up
+- **Unit tests:** all 555 tests in `packages/core` and the 8 tests in `voice/test_turns.py` pass.
+- **Deliberate breaks:** 16 in all. 9 were caught: giving up after two crashes, time after corrections, time added to typed text, abbreviations in sentences, the spoken mark on an answer, short answers, waiting for the button, letting a stopped server end, and the grader's note on mixed answers. The other 7 are in A3 and A4.
+- **Real speech program:** it loaded in 2 to 9 s, first sound came after about 0.3 s, and 8 s of speech were made in about 1 s. Numbers came back as digits. Most "um" and "uh" were kept, but one at the very start of a sentence was sometimes missing.
+- **Who can reach the server (read):** the built app listens on 127.0.0.1 by default, and every request passes the check of host and origin, including the new microphone functions.
+- **What leaves the machine (read):** sound goes through stdin and stdout only, the models run with the network switched off for their library, and packages and models are pinned. I did not watch the network traffic.
+- **Logs and errors (read):** messages name the kind of failure only, and the program's error output is discarded. The server printed nothing but its address during my browser runs.
+- **Two tabs (tried):** the second takes the microphone, the first says so and closes its own.
+- **Leaving while the interviewer speaks (tried):** the speech program is told to stop, both when moving to another page and when closing the tab.
+- **Answers sent twice (read):** the same answer is accepted once, and a different one for an answered question is refused with an explanation.
+- **Career-ops and privacy rules (read):** F4 adds no writes outside the allowed places, no apply action and no personal data. Time and counts are measured in code.
+- **Surface contract (read):** new controls are at least 44px tall and use colour tokens only, and time uses the `TimeRuler`.
+- **Not checked:** the Playwright suite was not run, as agreed. Safari, a real microphone and real headphones were not tried. Layout on a phone was only read.
+
+## Second look, after the fixes
+
+## 1. The eight findings
+
+| | Result | How I checked |
+|---|---|---|
+| A1 words lost after a pause | **Fixed** | I ran the old and new programs on identical sound, with my own sentences, eight gaps from 0.55 to 1.1 s and three offsets. Six of ten planned sentences finished. "Two weeks later…" lost or damaged its beginning in 9 of 24 runs before and 1 of 24 now. "Six people…" went from 4 to 0. "Forty percent" became "percent", "80%" or "30%" before, and is right every time now. The one remaining loss is problem 1 below. |
+| A2 microphone stays open | **Fixed with a gap** | In the browser it closes for "Stop and check the text" and for the end question, and opens again with "Keep going" and for the next question. Closing when the interviewer failed was only read. The gap is problem 2 below. |
+| A3 no CI test for the sound handling | **Fixed** | Breaks matching my four are now caught by the tests CI runs. Three new breaks were not noticed: ending at once when the input closes during speech (`gone`), the 0.1 s margin at the new cuts, and the lead kept in `restart`. |
+| A4 recovery rules not tested | **Fixed** | All three earlier breaks are now caught, and there is an e2e for two tabs (read, not run). |
+| B1 nothing shown while talking fluently | **Fixed** | With the real program, the first words of fluent speech appeared after 12 to 15 s. The running time on the page was read. |
+| B2 silent interviewer | **Fixed** | Read, including its e2e. There is a clear note and a wait of 1.5 s. |
+| B3 space bar on the first answer | **Fixed** | Tried in the browser. |
+| B4 shortcut in the rehearsal room | **Fixed** | Read, including its e2e. |
+
+### 1. A whole short sentence can vanish after a silence of about 0.45 to 0.65 seconds
+- **Severity:** high. It was there before the fixes, and I missed it in the first round.
+- **Where:** `voice/ear.py:49-61`. Sound is only cut at 0.7 s of silence, or at a short one after 12 s.
+- **Situation:** the speaker finishes a sentence, takes a breath shorter than 0.7 s and adds a short sentence.
+- **What happens:** both sentences reach the recogniser in one piece, and it sometimes returns only the first. Nothing tells the user. It depends strongly on the sentence and how it is said:
+  - "No customer noticed it." was lost in 6 of 6 runs at 0.55 and 0.65 s, in the old and the new program.
+  - "We had to choose between two plans. He said it was too risky." lost its second sentence, also when a normal silence followed.
+  - Another set of 48 runs lost nothing.
+  - Calling the recogniser directly, it lost the second sentence in 10 to 16 of 36 runs per setting. With the sound cut inside the silence it lost 0 of 36. Extra silence at the end did not help.
+- **Fix:** also write down at a silence of about 0.35 s, cutting in the middle of it, and leave 0.7 s as the pause that decides about the end of the answer. In a trial copy with `FLUENT = RATE` and `BREATH = 0.35`, "said it was too risky" came back in all three cases that the current program lost; only its "He" was missing. This was a short trial, so check longer answers and the load of more frequent writing before choosing the numbers. Add a real-model check with gaps of 0.45 to 0.65 s and several sentences.

@@ -21,6 +21,9 @@ import {
 
 type Phase = "speaking" | "answering" | "stuck" | "saving";
 
+const NO_SOUND =
+	"The browser played no sound, so read the question here. Check that this tab is allowed to play sound; the next question is tried out loud again.";
+
 export function MockRoom({
 	opened,
 	names,
@@ -71,11 +74,18 @@ export function MockRoom({
 	const mic = useMicrophone({
 		hold: () => !outLoud || !sendsItself,
 		// While it goes back and forth. Some browsers ask again each time.
-		stay: () => outLoud,
+		stay: () => outLoud && then.current === "send",
 		onSaid: (said) => draft.say(said),
 		onOver: (said) => {
-			if (then.current === "send" && said.text.trim()) void send({ said });
-			else box.current?.focus();
+			if (then.current === "send" && said.text.trim())
+				return void send({ said });
+			mic.close();
+			box.current?.focus();
+			if (!said.text.trim()) {
+				setProblem(
+					"Nothing was heard. Use the microphone again, or type your answer.",
+				);
+			}
 		},
 	});
 	const recording = mic.state !== "off";
@@ -83,6 +93,7 @@ export function MockRoom({
 		// In a typed interview it is for this one answer.
 		if (opened.delivery === "spoken") setOutLoud(true);
 		then.current = "send";
+		setProblem(null);
 		void mic.start({ text: draft.text, seconds: draft.spoken });
 	};
 	const talkNow = useRef(talk);
@@ -127,6 +138,7 @@ export function MockRoom({
 			if (aloud) {
 				speaker.current ??= openSpeaker();
 				aloud = await speaker.current.ready();
+				if (!aloud) setUnheard(NO_SOUND);
 			}
 			for await (const part of await speakNext({
 				data: { id: opened.id, aloud },
@@ -137,7 +149,7 @@ export function MockRoom({
 				if (part.problem) setUnheard(part.problem);
 				next = part.mock ?? next;
 			}
-			await speaker.current?.done();
+			if ((await speaker.current?.done()) === false) setUnheard(NO_SOUND);
 			if (next) setMock(next);
 			if (ended.current) return;
 			if (next?.finishedAt) return end();
@@ -165,18 +177,32 @@ export function MockRoom({
 	const deciding = useRef(ending);
 	deciding.current = ending;
 	const { ready } = draft;
+	const { close } = mic;
+	const recordingNow = useRef(recording);
+	recordingNow.current = recording;
 	useEffect(() => {
 		// Nothing is recorded while someone decides whether to end.
 		if (phase !== "answering" || !ready || deciding.current) return;
 		if (aloudNow.current && !waits.current) talkNow.current();
-		else box.current?.focus();
+		else {
+			close();
+			box.current?.focus();
+		}
 		waits.current = false;
-	}, [phase, ready]);
+	}, [phase, ready, close]);
+	// Only between two answers it stays open without listening.
+	useEffect(() => {
+		if (phase === "stuck" || (ending && !recordingNow.current)) close();
+	}, [phase, ending, close]);
+	const heading = useRef<HTMLHeadingElement>(null);
 	const waiting = mic.state === "listening";
 	useEffect(() => {
-		// So the space bar ends the answer.
-		if (waiting && document.activeElement === document.body)
+		// So the space bar ends the answer. A new page puts the focus on the
+		// question, which nobody did by hand.
+		const at = document.activeElement;
+		if (waiting && (at === document.body || at === heading.current)) {
 			done.current?.focus();
+		}
 	}, [waiting]);
 	const { cancel } = mic;
 	useEffect(() => {
@@ -253,6 +279,7 @@ export function MockRoom({
 					{open && current.kind === "follow-up" && ", follow-up"}
 				</p>
 				<h1
+					ref={heading}
 					tabIndex={-1}
 					// Not both voices at once.
 					aria-live={outLoud && !unheard ? "off" : "polite"}
@@ -420,7 +447,7 @@ export function MockRoom({
 				text={draft.text}
 				names={names}
 				startedAt={open ? draft.startedAt : null}
-				spoken={open ? draft.spoken : null}
+				spoken={open ? (mic.seconds ?? draft.spoken) : null}
 			/>
 			{past.length > 0 && (
 				<details className="group border-t lg:col-span-2">

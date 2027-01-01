@@ -14,6 +14,8 @@ test.use({
 		args: [
 			"--use-fake-device-for-media-stream",
 			"--use-fake-ui-for-media-stream",
+			// Played nowhere, so the speakers of this computer do not matter.
+			"--disable-audio-output",
 		],
 	},
 });
@@ -335,4 +337,192 @@ test("ending while the interviewer speaks does not open the microphone", async (
 	await page.getByRole("button", { name: "Keep going" }).click();
 	await expect(listening(page)).toBeVisible();
 	await expect(answer(page)).toHaveValue(/^Um, I think/);
+});
+
+test("the microphone closes while the text is checked", async ({ page }) => {
+	await watchTracks(page);
+	await begin(page, "screen");
+	await page.getByLabel("Send when I stop talking").uncheck();
+	await expect(answer(page)).toHaveValue(/^Um, I think/);
+	await page.getByRole("button", { name: "Stop and check the text" }).click();
+	await expect(answer(page)).toBeEditable();
+	await expect.poll(() => open(page)).toBe(0);
+	// And while someone decides whether to end.
+	await page.getByRole("button", { name: "Use the microphone" }).click();
+	await expect(listening(page)).toBeVisible();
+	await page.getByRole("button", { name: "End the interview" }).click();
+	await expect.poll(() => open(page)).toBe(0);
+});
+
+test("time runs for someone who never pauses, and the shortcut stops it", async ({
+	page,
+}, info) => {
+	const fluent = `${voiceLog(info.project.name)}.fluent`;
+	writeFileSync(fluent, "");
+	try {
+		await page.goto("/rehearse");
+		await page
+			.getByRole("button", { name: /^(Tell it|Start)/ })
+			.first()
+			.click();
+		await page.getByRole("button", { name: "Use the microphone" }).click();
+		await expect(listening(page)).toBeVisible();
+		await expect(page.getByText("How long it took")).toBeVisible();
+		await expect(page.getByText(/^0:0[2-9]/)).toBeVisible();
+		await expect(page.getByLabel("Tell it")).toHaveValue("");
+		await page.getByLabel("Tell it").press("ControlOrMeta+Enter");
+		await expect(page.getByLabel("Tell it")).toHaveValue(SAID);
+	} finally {
+		rmSync(fluent, { force: true });
+	}
+});
+
+test("a browser that plays no sound is not passed over in silence", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const state = Object.getOwnPropertyDescriptor(
+			BaseAudioContext.prototype,
+			"state",
+		);
+		Object.defineProperty(AudioContext.prototype, "state", {
+			get() {
+				// Only the one that plays.
+				return this.sampleRate === 24000 ? "suspended" : state?.get?.call(this);
+			},
+		});
+	});
+	await begin(page, "screen");
+	await expect(page.getByRole("alert")).toContainText("played no sound");
+	await expect(question(page)).toContainText("Tell me about a problem");
+	await expect(listening(page)).toBeVisible();
+});
+
+test("the space bar ends the first answer too", async ({ page }) => {
+	await begin(page, "screen");
+	await page.getByLabel("Send when I stop talking").uncheck();
+	await expect(answer(page)).toHaveValue(/^Um, I think/);
+	await page.goto("/mock");
+	await page.getByLabel("Round").selectOption("screen");
+	await page.getByLabel("Out loud").check();
+	await page.getByRole("button", { name: "Start the interview" }).click();
+	await expect(listening(page)).toBeVisible();
+	await expect(page.getByRole("button", { name: "I am done" })).toBeFocused();
+});
+
+test("a second tab takes the microphone, and the first says so", async ({
+	page,
+	context,
+}) => {
+	await begin(page, "screen");
+	await page.getByLabel("Send when I stop talking").uncheck();
+	await expect(listening(page)).toBeVisible();
+	const second = await context.newPage();
+	await begin(second, "screen");
+	await expect(listening(second)).toBeVisible();
+	await expect(page.getByRole("alert")).toContainText("Another tab");
+	await expect(answer(page)).toBeEditable();
+});
+
+test("an answer nobody heard is not sent, and the microphone closes", async ({
+	page,
+}, info) => {
+	const silent = `${voiceLog(info.project.name)}.silent`;
+	writeFileSync(silent, "");
+	try {
+		await watchTracks(page);
+		await begin(page, "screen");
+		await expect(listening(page)).toBeVisible();
+		await page.getByRole("button", { name: "I am done" }).click();
+		await expect(page.getByRole("alert")).toContainText("Nothing was heard");
+		await expect(answer(page)).toBeFocused();
+		await expect.poll(() => open(page)).toBe(0);
+		rmSync(silent);
+		await page.getByRole("button", { name: "Use the microphone" }).click();
+		await expect(listening(page)).toBeVisible();
+		await expect(page.getByRole("alert")).toHaveCount(0);
+	} finally {
+		rmSync(silent, { force: true });
+	}
+});
+
+test("the microphone does not wait for ever for the next question", async ({
+	page,
+}) => {
+	await page.clock.install();
+	await watchTracks(page);
+	await begin(page, "screen");
+	await expect(listening(page)).toBeVisible();
+	await page.route("**/_serverFn/**", async (route) => {
+		// The answer arrives, and the next question never comes.
+		if (/"turn"/.test(route.request().postData() ?? "")) {
+			await new Promise(() => {});
+		}
+		await route.continue();
+	});
+	await expect(answer(page)).toHaveValue(/^Um, I think/);
+	await expect(listening(page)).toHaveCount(0, { timeout: 15_000 });
+	expect(await open(page)).toBe(1);
+	await page.clock.fastForward("03:10");
+	await expect.poll(() => open(page)).toBe(0);
+});
+
+test("sound that is stuck does not stop the interview", async ({ page }) => {
+	await page.addInitScript(() => {
+		// It says it is running, but its clock stands still.
+		const time = Object.getOwnPropertyDescriptor(
+			BaseAudioContext.prototype,
+			"currentTime",
+		);
+		Object.defineProperty(AudioContext.prototype, "currentTime", {
+			get() {
+				return this.sampleRate === 24000 ? 0 : time?.get?.call(this);
+			},
+		});
+	});
+	await begin(page, "screen");
+	await expect(page.getByRole("alert")).toContainText("played no sound");
+	await expect(listening(page)).toBeVisible();
+});
+
+test("sound that gets stuck in the middle is given up", async ({ page }) => {
+	await page.addInitScript(() => {
+		const time = Object.getOwnPropertyDescriptor(
+			BaseAudioContext.prototype,
+			"currentTime",
+		);
+		Object.defineProperty(AudioContext.prototype, "currentTime", {
+			get() {
+				const now = time?.get?.call(this);
+				return this.sampleRate === 24000 ? Math.min(now, 0.1) : now;
+			},
+		});
+		// What was started never comes to its end.
+		AudioBufferSourceNode.prototype.start = () => {};
+		AudioBufferSourceNode.prototype.stop = () => {};
+	});
+	await begin(page, "screen");
+	await expect(page.getByRole("alert")).toContainText("played no sound");
+	await expect(listening(page)).toBeVisible();
+});
+
+test("a microphone that sends nothing is not listened to for ever", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const add = AudioWorklet.prototype.addModule;
+		AudioWorklet.prototype.addModule = function () {
+			const silent = `registerProcessor("microphone", class extends AudioWorkletProcessor { process() { return true; } });`;
+			return add.call(
+				this,
+				URL.createObjectURL(new Blob([silent], { type: "text/javascript" })),
+			);
+		};
+	});
+	await begin(page, "screen");
+	await expect(page.getByRole("alert")).toContainText(
+		"No sound comes from the microphone",
+		{ timeout: 15_000 },
+	);
+	await expect(answer(page)).toBeEditable();
 });

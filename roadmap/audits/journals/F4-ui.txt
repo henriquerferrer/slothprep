@@ -1,0 +1,49 @@
+## B. UI
+
+### B1. While someone talks without a pause, nothing shows that it is being written down
+- **Severity:** medium
+- **Lens:** states
+- **Where:** `apps/web/src/lib/audio/use-microphone.ts:101-103`; `apps/web/src/components/rehearse/room.tsx:256-262`; `apps/web/src/components/mock/room.tsx:476-484`
+- **Situation:** the user tells a story fluently, without a silence of 0.7 s.
+- **What happens:** words only arrive at a pause, and the page ignores the measured `seconds` until there are words.
+  - In the rehearsal room the box stays empty and the ruler stays at "0:00 of 2:00" under "As you typed it, spoken", although the exercise is about the time limit.
+  - In the mock room the ruler counts from when the question opened, including time to think, and jumps to the spoken time at the first pause.
+  - If the microphone or the speech program fails before the first pause, nothing of the answer is left.
+- **Reproduced:** yes in parts. The real speech program returned 0 words but 14.5 measured seconds after 14.5 s of fluent speech. With a stand-in that behaves the same way, the rehearsal page showed an empty box and 0:00. The jump in the mock room was only read.
+- **Fix:** pass on `heard.seconds` while there are no words yet, use it for the ruler, and label it as spoken while recording. Writing down after about 15 s without a pause would also limit what a failure can lose.
+
+### B2. If the browser does not let the page play sound in time, the interviewer is silent without a word about it
+- **Severity:** low
+- **Lens:** states
+- **Where:** `apps/web/src/components/mock/room.tsx:126-130`; `apps/web/src/lib/audio/speaker.ts:13-20`
+- **Situation:** the audio output is not running within 500 ms, for example because the browser wants another click or the output device is slow to start.
+- **What happens:** `ready()` returns false, so the question is only shown as text. There is no message, and the microphone opens at once. The surface contract asks that a failure says what happened and how to fix it.
+- **Reproduced:** simulated, by making the audio context report "suspended". No speech was requested, no note appeared, and listening started. How often real browsers or headphones cause this was not tested.
+- **Fix:** when sound was wanted but `ready()` is false, set the existing `unheard` note, for example "The browser did not play sound. Read the question here", with a button to hear it. Consider waiting longer than 500 ms.
+
+### B3. The space bar does not end the first answer
+- **Severity:** low
+- **Lens:** accessibility, flow
+- **Where:** `apps/web/src/components/mock/room.tsx:176-180`, together with `useFocusOnNavigation` in `apps/web/src/components/app-shell.tsx`
+- **Situation:** the user starts an out-loud interview and wants to end the first answer with the space bar, which the code intends.
+- **What happens:** opening the page moves focus to the question heading. The room only focuses "I am done" when nothing has focus, so the space bar does nothing for the answer. After "I am done" has been clicked once, it works for the next question.
+- **Reproduced:** yes, for a start by mouse and by keyboard.
+- **Fix:** also move the focus when it is on the question heading.
+
+### B4. The shortcut that ends a recording in the mock room does nothing in the rehearsal room
+- **Severity:** low
+- **Lens:** flow
+- **Where:** `apps/web/src/components/rehearse/room.tsx:207-209`
+- **Situation:** the user records a story and presses Command and Enter, as in the mock room.
+- **What happens:** nothing. The recording goes on and no message appears.
+- **Reproduced:** yes.
+- **Fix:** while recording, let the shortcut call `mic.stop()`. Checking can stay a second step.
+
+## Second look, after the fixes
+
+### 2. The microphone stays open when "I am done" is pressed before any word was heard
+- **Severity:** medium
+- **Where:** `apps/web/src/components/mock/room.tsx:74-79`
+- **Situation:** in an out-loud interview the user presses "I am done" without having been heard, for example because the microphone is muted. An accidental space bar does the same, and the fix for B3 makes that easier on the first question.
+- **What happens:** listening ends without a message and the text box gets the focus. `then.current` is still "send", so the microphone stays open with no time limit. I reproduced it with the space bar: the microphone was still live after 196 s and there was no note.
+- **Fix:** when `onOver` has no text to send, call `mic.close()` and say "Nothing was heard. Use the microphone again, or type your answer." A three-minute timer whenever the microphone is open without listening would cover any other path too.
