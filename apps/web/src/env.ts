@@ -11,6 +11,8 @@ export const env = createEnv({
 		// Claude models: the interviewer has to be quick, the grader careful.
 		SLOTHPREP_INTERVIEWER_MODEL: z.string().min(1).default("sonnet"),
 		SLOTHPREP_GRADER_MODEL: z.string().min(1).default("opus"),
+		// A program to use instead of voice/sidecar.py, for tests.
+		SLOTHPREP_VOICE: z.string().min(1).optional(),
 		SERVER_URL: z.url().optional(),
 	},
 	clientPrefix: "VITE_",

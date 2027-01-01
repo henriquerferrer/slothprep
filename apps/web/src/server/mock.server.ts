@@ -21,10 +21,10 @@ export const confidentialNames = (): string[] =>
 	parseNames(workspace().read(NAMES_FILE) ?? "");
 
 /** Turns a callback that is given parts into something to loop over. */
-export async function* partsOf<T>(
-	run: (onPart: (part: string) => void) => Promise<T>,
-): AsyncGenerator<{ text: string } | { done: T }> {
-	const parts: string[] = [];
+export async function* partsOf<P, T>(
+	run: (onPart: (part: P) => void) => Promise<T>,
+): AsyncGenerator<{ part: P } | { done: T }> {
+	const parts: P[] = [];
 	let wake = () => {};
 	let finished = false;
 	const result = run((part) => {
@@ -37,13 +37,13 @@ export async function* partsOf<T>(
 	// Handled below; this only stops Node from calling it unhandled meanwhile.
 	result.catch(() => {});
 	while (!finished || parts.length > 0) {
-		if (parts.length === 0) {
+		const part = parts.shift();
+		if (part !== undefined) yield { part };
+		else {
 			await new Promise<void>((r) => {
 				wake = r;
 			});
-			continue;
 		}
-		yield { text: parts.splice(0).join("") };
 	}
 	yield { done: await result };
 }

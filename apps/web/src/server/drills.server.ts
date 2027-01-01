@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DraftRefusedError, openAttempts } from "@slothprep/core/attempts";
 import { loadDrills } from "@slothprep/core/drills";
 import { env } from "#/env";
 
 // The server runs from apps/web in development and production alike, but not
 // from a path that is known once it is bundled.
-function repoRoot(): string {
+export function repoRoot(): string {
 	let dir = process.cwd();
 	while (!existsSync(join(dir, "pnpm-workspace.yaml"))) {
 		const up = dirname(dir);
@@ -23,8 +23,9 @@ function open() {
 	return { drills, attempts };
 }
 
+/** A relative folder is meant from where .env is. */
 export const stateDir = () =>
-	env.SLOTHPREP_STATE_DIR ?? join(repoRoot(), ".slothprep");
+	resolve(repoRoot(), env.SLOTHPREP_STATE_DIR ?? ".slothprep");
 
 let opened: ReturnType<typeof open> | undefined;
 export const drillRoom = () => {

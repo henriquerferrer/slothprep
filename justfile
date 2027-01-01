@@ -21,6 +21,10 @@ test *args:
 e2e *args:
     pnpm --filter @slothprep/web e2e {{ args }}
 
+# Installs the speech models for talking with the interviewer (3.5 GB, once).
+voice-setup:
+    bash voice/setup.sh
+
 # Runs the real grader over transcripts with known grades. Uses your Claude plan.
 evals:
     pnpm --filter @slothprep/core evals

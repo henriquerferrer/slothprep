@@ -19,5 +19,8 @@ export type ProjectName = keyof typeof PROJECTS;
 export const dataDir = (project: string) =>
 	join(tmpdir(), "slothprep-e2e", project);
 export const stateDir = (project: string) => join(dataDir(project), "state");
+/** What the stand-in speech program was asked to do. */
+export const voiceLog = (project: string) =>
+	join(dataDir(project), "voice.log");
 export const careerOpsDir = (project: string) =>
 	join(dataDir(project), "career-ops");

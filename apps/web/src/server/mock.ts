@@ -15,11 +15,13 @@ const getSetup = createServerFn({ method: "GET" }).handler(async () => {
 	const { workspace } = await import("./open.server");
 	const { mockRoom, confidentialNames } = await import("./mock.server");
 	const { localDay } = await import("@slothprep/core/dates");
+	const { voiceInstalled } = await import("./voice.server");
 	return {
 		companies: workspace()
 			.companies()
 			.map(({ slug, company, role }) => ({ slug, company, role })),
 		names: confidentialNames().length,
+		voice: voiceInstalled(),
 		unfinished: mockRoom()
 			.list()
 			.filter((m) => !m.sessionId && m.turns.some((t) => t.answer !== null))
@@ -67,6 +69,7 @@ export const startMock = createServerFn({ method: "POST" })
 		z.object({
 			slug: z.string().max(300).nullable(),
 			setup: MockSetupSchema.omit({ company: true, role: true }),
+			delivery: z.enum(["typed", "spoken"]),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -82,7 +85,12 @@ export const startMock = createServerFn({ method: "POST" })
 				role: entry?.role ?? "",
 			},
 			interviewerBriefing(ws, entry?.slug ?? null),
+			data.delivery,
 		);
+		if (data.delivery === "spoken") {
+			const { warmVoice } = await import("./voice.server");
+			warmVoice();
+		}
 		return id;
 	});
 
@@ -91,7 +99,14 @@ const getMock = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		const { mockRoom, confidentialNames } = await import("./mock.server");
 		const mock = mockRoom().get(data.id);
-		return mock && { mock: forPage(mock), names: confidentialNames() };
+		const { voiceInstalled } = await import("./voice.server");
+		return (
+			mock && {
+				mock: forPage(mock),
+				names: confidentialNames(),
+				voice: voiceInstalled(),
+			}
+		);
 	});
 
 export const answerMock = createServerFn({ method: "POST" })
@@ -102,24 +117,54 @@ export const answerMock = createServerFn({ method: "POST" })
 			text: z.string().max(50_000),
 			// Any length: a page can stay open for days, or the clock can be set.
 			seconds: z.number(),
+			spoken: z.boolean().default(false),
 		}),
 	)
 	.handler(async ({ data }) => {
 		const { mockRoom } = await import("./mock.server");
 		return forPage(
-			mockRoom().answer(data.id, data.text, data.seconds, data.turn),
+			mockRoom().answer(
+				data.id,
+				data.text,
+				data.seconds,
+				data.turn,
+				data.spoken,
+			),
 		);
 	});
 
+export interface Said {
+	text: string;
+	/** 16 bit mono at SPEECH_RATE, base64. */
+	sound: string | null;
+	/** Why it is not spoken. The text still comes. */
+	problem: string | null;
+	mock: PageMock | null;
+}
+
 /** The interviewer's next words as they come, then the interview as it is. */
 export const speakNext = createServerFn({ method: "POST" })
-	.validator(Id)
-	.handler(async function* ({ data }) {
+	.validator(Id.extend({ aloud: z.boolean().default(false) }))
+	.handler(async function* ({ data }): AsyncGenerator<Said> {
 		const { mockRoom, partsOf } = await import("./mock.server");
-		for await (const part of partsOf((on) => mockRoom().next(data.id, on))) {
-			yield "text" in part
-				? { text: part.text, mock: null }
-				: { text: "", mock: forPage(part.done) };
+		const { aloud, hush } = await import("./voice.server");
+		const { id } = data;
+		const nothing = { text: "", sound: null, problem: null, mock: null };
+		let ended = false;
+		try {
+			for await (const p of partsOf<Partial<Said>, Mock>((on) =>
+				data.aloud
+					? aloud(id, on, (onText) => mockRoom().next(id, onText))
+					: mockRoom().next(id, (text) => on({ text })),
+			)) {
+				yield "part" in p
+					? { ...nothing, ...p.part }
+					: { ...nothing, mock: forPage(p.done) };
+			}
+			ended = true;
+		} finally {
+			// The page was left in the middle of a sentence.
+			if (data.aloud && !ended) hush();
 		}
 	});
 

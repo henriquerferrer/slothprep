@@ -326,3 +326,31 @@ test("unreadable files are listed and the rest still works", async ({
 	await page.goto("/history");
 	await expect(page.getByText("sessions/broken.md")).toBeVisible();
 });
+
+test("a damaged progress file is reported and left alone", async ({ page }) => {
+	const file = at("interview-prep/progress.json");
+	const good = readFileSync(file, "utf8");
+	await page.goto("/drills/problems");
+	writeFileSync(file, "{ broken");
+	try {
+		await page.getByLabel("Name").fill("Two sum");
+		await page.getByLabel("Minutes").fill("5");
+		await page.getByLabel("On my own").check();
+		await page.getByRole("button", { name: "Save result" }).click();
+		await expect(page.getByRole("alert")).toContainText(
+			"progress.json is damaged",
+		);
+		expect(readFileSync(file, "utf8")).toBe("{ broken");
+
+		await page.goto("/");
+		const due = page.getByRole("region", { name: "Practise today" });
+		await expect(due).toContainText("progress.json is damaged");
+		await expect(due).not.toContainText("Nothing is due");
+		await expect(page.getByText("Not measured yet")).toHaveCount(0);
+		await page.goto("/drills/problems");
+		await expect(page.getByRole("alert")).toBeVisible();
+		await expect(page.getByLabel("Name")).toHaveCount(0);
+	} finally {
+		writeFileSync(file, good);
+	}
+});

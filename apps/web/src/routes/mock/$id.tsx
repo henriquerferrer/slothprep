@@ -20,7 +20,12 @@ function MockPage() {
 	const { id } = Route.useParams();
 	const { data } = useSuspenseQuery(mockQuery(id));
 	return data ? (
-		<MockRoom key={id} opened={data.mock} names={data.names} />
+		<MockRoom
+			key={id}
+			opened={data.mock}
+			names={data.names}
+			voice={data.voice}
+		/>
 	) : (
 		<NotFound what="interview" />
 	);

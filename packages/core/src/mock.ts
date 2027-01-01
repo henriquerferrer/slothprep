@@ -27,6 +27,8 @@ const MockTurnSchema = z.object({
 	competency: z.string().nullable(),
 	answer: z.string().nullable(),
 	seconds: z.number().nullable(),
+	/** Said out loud, not typed. */
+	spoken: z.boolean().default(false),
 });
 export const MockSchema = z.object({
 	id: z.string(),
@@ -256,6 +258,7 @@ export function openMocks(
 		text: string,
 		seconds: number,
 		turn?: number,
+		spoken = false,
 	): Mock {
 		const mock = need(id);
 		if (mock.finishedAt && mock.turns[turn ?? -1]?.answer !== text.trim()) {
@@ -285,6 +288,7 @@ export function openMocks(
 				{
 					...last,
 					answer: text.trim(),
+					spoken,
 					seconds: Math.min(
 						MAX_ANSWER_SECONDS,
 						Math.max(0, Math.round(seconds)),
@@ -357,6 +361,7 @@ export function openMocks(
 						competency: reply.competency,
 						answer: null,
 						seconds: null,
+						spoken: false,
 					},
 				],
 			});
@@ -383,6 +388,7 @@ export function openMocks(
 /** The answered part of an interview as a career-ops session. */
 export function toSession(mock: Mock): Session {
 	const turns = mock.turns.filter((t) => t.answer !== null);
+	const spoken = turns.filter((t) => t.spoken).length;
 	return {
 		company: mock.setup.company || "practice",
 		role: mock.setup.role,
@@ -390,8 +396,9 @@ export function toSession(mock: Mock): Session {
 		date: localDate(new Date(mock.startedAt)),
 		interviewer_role: mock.setup.interviewer || undefined,
 		source: "mock",
-		delivery: mock.delivery,
 		questions: turns.filter((t) => t.kind === "question").length,
+		delivery:
+			spoken === 0 ? "typed" : spoken === turns.length ? "spoken" : "mixed",
 		answer_seconds: turns.map((t) => t.seconds ?? 0),
 		notes: "",
 		turns: turns.map((t) => ({

@@ -32,7 +32,7 @@ export async function tell(input: TellInput) {
 			mode: input.mode,
 			question: input.question,
 			text: input.text,
-			seconds: null,
+			seconds: input.seconds,
 		},
 		{
 			model: env.SLOTHPREP_GRADER_MODEL,
@@ -48,6 +48,7 @@ export async function tell(input: TellInput) {
 	});
 	const result = {
 		...telling,
+		spoken: input.seconds !== null,
 		rating,
 		fillers,
 		names,
