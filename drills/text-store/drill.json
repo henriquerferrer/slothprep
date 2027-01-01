@@ -1,0 +1,10 @@
+{
+	"title": "Store that saves to text",
+	"summary": "Turn a store into one string and back, without a library to do it.",
+	"minutes": 45,
+	"levels": [
+		{ "title": "Strings", "minutes": 15 },
+		{ "title": "Numbers and nesting", "minutes": 20 },
+		{ "title": "Damaged files", "minutes": 10 }
+	]
+}

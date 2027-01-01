@@ -1,0 +1,85 @@
+import { clock, longDate } from "@slothprep/core/dates";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { NotFound } from "#/components/not-found";
+import { Button, ErrorNote, PageHeader, Section } from "#/components/ui";
+import { drillQuery, startDrill } from "#/server/drills";
+
+export const Route = createFileRoute("/drills/$id")({
+	loader: ({ context, params }) =>
+		context.queryClient.ensureQueryData(drillQuery(params.id)),
+	component: DrillPage,
+});
+
+function DrillPage() {
+	const { id } = Route.useParams();
+	const navigate = Route.useNavigate();
+	const { data: drill } = useSuspenseQuery(drillQuery(id));
+	const start = useMutation({
+		mutationFn: () => startDrill({ data: { id } }),
+		onSuccess: (attempt) =>
+			navigate({ to: "/drills/attempts/$id", params: { id: attempt } }),
+	});
+	if (!drill) return <NotFound what="drill" />;
+	const open = drill.attempts.some((a) => !a.finishedAt);
+	return (
+		<>
+			<PageHeader
+				title={drill.title}
+				lead={drill.summary}
+				actions={
+					<Button onClick={() => start.mutate()} disabled={start.isPending}>
+						{open ? "Continue" : "Start the clock"}
+					</Button>
+				}
+			/>
+			{start.error && <ErrorNote>{start.error.message}</ErrorNote>}
+			<div className="grid gap-x-12 lg:grid-cols-2">
+				<Section title="Levels" aside={`${drill.minutes} minutes`}>
+					<ol className="divide-y border-y">
+						{drill.levels.map((l, i) => (
+							<li key={l.title} className="flex justify-between gap-4 py-3">
+								<span>
+									{i + 1}. {l.title}
+								</span>
+								<span className="tabular text-muted-foreground">
+									{l.minutes} min
+								</span>
+							</li>
+						))}
+					</ol>
+					<p className="max-w-prose pt-4 text-muted-foreground">
+						You see each level once the one before it passes, and every earlier
+						test must keep passing. Talk out loud as you go.
+					</p>
+				</Section>
+				<Section title="Your attempts">
+					{drill.attempts.length === 0 ? (
+						<p className="text-muted-foreground">None yet.</p>
+					) : (
+						<ul className="divide-y border-y">
+							{drill.attempts.map((a) => (
+								<li key={a.id}>
+									<Link
+										to="/drills/attempts/$id"
+										params={{ id: a.id }}
+										className="flex min-h-11 flex-wrap justify-between gap-x-4 py-3 hover:bg-lichen/50"
+									>
+										<span className="font-semibold">
+											{longDate(a.startedAt.slice(0, 10))}
+										</span>
+										<span className="tabular text-muted-foreground">
+											{a.finishedAt
+												? `${a.passed.length} of ${drill.levels.length} levels in ${clock(a.passed.reduce((n, p) => n + p.seconds, 0))}`
+												: "In progress"}
+										</span>
+									</Link>
+								</li>
+							))}
+						</ul>
+					)}
+				</Section>
+			</div>
+		</>
+	);
+}

@@ -11,6 +11,8 @@ const ROUTES = [
 	"/history",
 	"/history/northwind-robotics-senior-platform-engineer-screen-2026-12-14",
 	"/notes/study-plan",
+	"/drills",
+	"/drills/kv-store",
 ];
 
 test("Today leads with the next interview and the missing stories", async ({

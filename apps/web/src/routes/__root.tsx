@@ -5,6 +5,7 @@ import {
 	HeadContent,
 	Outlet,
 	Scripts,
+	useLocation,
 } from "@tanstack/react-router";
 import { AppShell } from "#/components/app-shell";
 import { Empty, PageHeader } from "#/components/ui";
@@ -43,9 +44,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function Root() {
 	const { data: status } = useQuery(careerOpsStatusQuery);
+	// Drills keep their own files, so they work before career-ops is connected.
+	const drills = useLocation().pathname.startsWith("/drills");
 	return (
 		<AppShell>
-			{!status || status.state === "ok" ? (
+			{drills || !status || status.state === "ok" ? (
 				<Outlet />
 			) : (
 				<Connect status={status} />

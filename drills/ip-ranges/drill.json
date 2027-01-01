@@ -1,0 +1,10 @@
+{
+	"title": "IP ranges",
+	"summary": "Walk through address blocks lazily, backwards, in steps, and around exclusions.",
+	"minutes": 45,
+	"levels": [
+		{ "title": "Addresses in a block", "minutes": 15 },
+		{ "title": "Slices", "minutes": 15 },
+		{ "title": "Many blocks, with exclusions", "minutes": 15 }
+	]
+}

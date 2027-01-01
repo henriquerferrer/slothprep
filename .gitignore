@@ -20,3 +20,5 @@ test-results
 .claude/sweap-run.md
 .claude/audit-debt-*.flag
 .claude/sweap-merge/
+.slothprep
+__pycache__

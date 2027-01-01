@@ -1,0 +1,10 @@
+{
+	"title": "Rate limiter",
+	"summary": "Fixed windows, then a sliding window, then limits per key.",
+	"minutes": 45,
+	"levels": [
+		{ "title": "Fixed window", "minutes": 12 },
+		{ "title": "Sliding window", "minutes": 15 },
+		{ "title": "Limits per key", "minutes": 18 }
+	]
+}

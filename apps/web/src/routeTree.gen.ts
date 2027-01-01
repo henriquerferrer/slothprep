@@ -12,11 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CompaniesIndexRouteImport } from './routes/companies/index'
 import { Route as CompaniesSlugRouteImport } from './routes/companies/$slug'
+import { Route as DrillsIndexRouteImport } from './routes/drills/index'
+import { Route as DrillsIdRouteImport } from './routes/drills/$id'
 import { Route as HistoryIndexRouteImport } from './routes/history/index'
 import { Route as HistoryIdRouteImport } from './routes/history/$id'
 import { Route as NotesIdRouteImport } from './routes/notes/$id'
 import { Route as StoriesIndexRouteImport } from './routes/stories/index'
 import { Route as StoriesIdRouteImport } from './routes/stories/$id'
+import { Route as DrillsAttemptsIdRouteImport } from './routes/drills/attempts/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -31,6 +34,16 @@ const CompaniesIndexRoute = CompaniesIndexRouteImport.update({
 const CompaniesSlugRoute = CompaniesSlugRouteImport.update({
   id: '/companies/$slug',
   path: '/companies/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DrillsIndexRoute = DrillsIndexRouteImport.update({
+  id: '/drills/',
+  path: '/drills/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DrillsIdRoute = DrillsIdRouteImport.update({
+  id: '/drills/$id',
+  path: '/drills/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryIndexRoute = HistoryIndexRouteImport.update({
@@ -58,80 +71,106 @@ const StoriesIdRoute = StoriesIdRouteImport.update({
   path: '/stories/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DrillsAttemptsIdRoute = DrillsAttemptsIdRouteImport.update({
+  id: '/drills/attempts/$id',
+  path: '/drills/attempts/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/companies/$slug': typeof CompaniesSlugRoute
+  '/drills/$id': typeof DrillsIdRoute
   '/history/$id': typeof HistoryIdRoute
   '/notes/$id': typeof NotesIdRoute
   '/stories/$id': typeof StoriesIdRoute
   '/companies/': typeof CompaniesIndexRoute
+  '/drills/': typeof DrillsIndexRoute
   '/history/': typeof HistoryIndexRoute
   '/stories/': typeof StoriesIndexRoute
+  '/drills/attempts/$id': typeof DrillsAttemptsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/companies/$slug': typeof CompaniesSlugRoute
+  '/drills/$id': typeof DrillsIdRoute
   '/history/$id': typeof HistoryIdRoute
   '/notes/$id': typeof NotesIdRoute
   '/stories/$id': typeof StoriesIdRoute
   '/companies': typeof CompaniesIndexRoute
+  '/drills': typeof DrillsIndexRoute
   '/history': typeof HistoryIndexRoute
   '/stories': typeof StoriesIndexRoute
+  '/drills/attempts/$id': typeof DrillsAttemptsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/companies/$slug': typeof CompaniesSlugRoute
+  '/drills/$id': typeof DrillsIdRoute
   '/history/$id': typeof HistoryIdRoute
   '/notes/$id': typeof NotesIdRoute
   '/stories/$id': typeof StoriesIdRoute
   '/companies/': typeof CompaniesIndexRoute
+  '/drills/': typeof DrillsIndexRoute
   '/history/': typeof HistoryIndexRoute
   '/stories/': typeof StoriesIndexRoute
+  '/drills/attempts/$id': typeof DrillsAttemptsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/companies/$slug'
+    | '/drills/$id'
     | '/history/$id'
     | '/notes/$id'
     | '/stories/$id'
     | '/companies/'
+    | '/drills/'
     | '/history/'
     | '/stories/'
+    | '/drills/attempts/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/companies/$slug'
+    | '/drills/$id'
     | '/history/$id'
     | '/notes/$id'
     | '/stories/$id'
     | '/companies'
+    | '/drills'
     | '/history'
     | '/stories'
+    | '/drills/attempts/$id'
   id:
     | '__root__'
     | '/'
     | '/companies/$slug'
+    | '/drills/$id'
     | '/history/$id'
     | '/notes/$id'
     | '/stories/$id'
     | '/companies/'
+    | '/drills/'
     | '/history/'
     | '/stories/'
+    | '/drills/attempts/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CompaniesSlugRoute: typeof CompaniesSlugRoute
+  DrillsIdRoute: typeof DrillsIdRoute
   HistoryIdRoute: typeof HistoryIdRoute
   NotesIdRoute: typeof NotesIdRoute
   StoriesIdRoute: typeof StoriesIdRoute
   CompaniesIndexRoute: typeof CompaniesIndexRoute
+  DrillsIndexRoute: typeof DrillsIndexRoute
   HistoryIndexRoute: typeof HistoryIndexRoute
   StoriesIndexRoute: typeof StoriesIndexRoute
+  DrillsAttemptsIdRoute: typeof DrillsAttemptsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -155,6 +194,20 @@ declare module '@tanstack/react-router' {
       path: '/companies/$slug'
       fullPath: '/companies/$slug'
       preLoaderRoute: typeof CompaniesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/drills/': {
+      id: '/drills/'
+      path: '/drills'
+      fullPath: '/drills/'
+      preLoaderRoute: typeof DrillsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/drills/$id': {
+      id: '/drills/$id'
+      path: '/drills/$id'
+      fullPath: '/drills/$id'
+      preLoaderRoute: typeof DrillsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history/': {
@@ -192,18 +245,28 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoriesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/drills/attempts/$id': {
+      id: '/drills/attempts/$id'
+      path: '/drills/attempts/$id'
+      fullPath: '/drills/attempts/$id'
+      preLoaderRoute: typeof DrillsAttemptsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CompaniesSlugRoute: CompaniesSlugRoute,
+  DrillsIdRoute: DrillsIdRoute,
   HistoryIdRoute: HistoryIdRoute,
   NotesIdRoute: NotesIdRoute,
   StoriesIdRoute: StoriesIdRoute,
   CompaniesIndexRoute: CompaniesIndexRoute,
+  DrillsIndexRoute: DrillsIndexRoute,
   HistoryIndexRoute: HistoryIndexRoute,
   StoriesIndexRoute: StoriesIndexRoute,
+  DrillsAttemptsIdRoute: DrillsAttemptsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

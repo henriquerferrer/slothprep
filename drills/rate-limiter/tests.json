@@ -1,0 +1,22 @@
+[
+[
+{"sample": true, "name": "two per ten seconds", "commands": [["limit", 2, 10], ["allow", 1, "a"], ["allow", 2, "a"], ["allow", 3, "a"], ["allow", 9, "a"], ["allow", 10, "a"], ["allow", 11, "a"], ["allow", 12, "a"]], "expected": [null, true, true, false, false, true, true, false]},
+{"sample": false, "name": "keys do not share", "commands": [["limit", 1, 5], ["allow", 0, "a"], ["allow", 0, "b"], ["allow", 4, "a"], ["allow", 4, "b"], ["allow", 5, "a"]], "expected": [null, true, true, false, false, true]},
+{"sample": false, "name": "windows start at zero, not at the first request", "commands": [["limit", 1, 10], ["allow", 9, "a"], ["allow", 10, "a"], ["allow", 19, "a"], ["allow", 20, "a"]], "expected": [null, true, true, false, true]},
+{"sample": false, "name": "refused requests do not count", "commands": [["limit", 1, 10], ["allow", 0, "a"], ["allow", 1, "a"], ["allow", 2, "a"], ["allow", 3, "a"], ["allow", 10, "a"], ["allow", 11, "a"]], "expected": [null, true, false, false, false, true, false]}
+],
+[
+{"sample": true, "name": "no double burst", "commands": [["limit", 2, 10], ["sliding"], ["allow", 8, "a"], ["allow", 9, "a"], ["allow", 10, "a"], ["allow", 17, "a"], ["allow", 18, "a"], ["allow", 19, "a"], ["allow", 20, "a"]], "expected": [null, null, true, true, false, false, true, true, false]},
+{"sample": false, "name": "how long to wait", "commands": [["limit", 2, 10], ["sliding"], ["wait", 0, "a"], ["allow", 1, "a"], ["allow", 4, "a"], ["wait", 5, "a"], ["wait", 11, "a"], ["allow", 11, "a"], ["wait", 11, "a"]], "expected": [null, null, 0, true, true, 6, 0, true, 3]},
+{"sample": false, "name": "waiting for a fixed window", "commands": [["limit", 1, 10], ["wait", 3, "a"], ["allow", 3, "a"], ["wait", 3, "a"], ["wait", 9, "a"], ["wait", 10, "a"]], "expected": [null, 0, true, 7, 1, 0]},
+{"sample": false, "name": "many requests at one moment", "commands": [["limit", 3, 5], ["sliding"], ["allow", 2, "a"], ["allow", 2, "a"], ["allow", 2, "a"], ["allow", 2, "a"], ["allow", 6, "a"], ["allow", 7, "a"], ["allow", 7, "a"], ["allow", 7, "a"], ["allow", 7, "a"]], "expected": [null, null, true, true, true, false, false, true, true, true, false]},
+{"sample": false, "name": "fixed still works", "commands": [["limit", 2, 10], ["allow", 8, "a"], ["allow", 9, "a"], ["allow", 10, "a"], ["allow", 11, "a"], ["allow", 12, "a"]], "expected": [null, true, true, true, true, false]}
+],
+[
+{"sample": true, "name": "a key with its own limit", "commands": [["limit", 1, 10], ["sliding"], ["limit_for", "vip", 3, 10], ["allow", 1, "vip"], ["allow", 2, "vip"], ["allow", 3, "vip"], ["allow", 4, "vip"], ["allow", 5, "a"], ["allow", 6, "a"]], "expected": [null, null, null, true, true, true, false, true, false]},
+{"sample": false, "name": "changed while in use", "commands": [["limit", 2, 10], ["sliding"], ["allow", 1, "a"], ["allow", 2, "a"], ["limit_for", "a", 3, 10], ["allow", 3, "a"], ["allow", 4, "a"], ["limit_for", "a", 1, 10], ["allow", 12, "a"], ["allow", 13, "a"], ["wait", 13, "a"]], "expected": [null, null, true, true, null, true, false, null, false, true, 10]},
+{"sample": false, "name": "blocked", "commands": [["limit", 2, 10], ["limit_for", "a", 0, 10], ["allow", 1, "a"], ["wait", 1, "a"], ["allow", 1, "b"]], "expected": [null, null, false, null, true]},
+{"sample": false, "name": "keys that still matter", "commands": [["limit", 2, 10], ["sliding"], ["allow", 1, "a"], ["allow", 5, "b"], ["tracked", 5], ["tracked", 10], ["tracked", 11], ["tracked", 15]], "expected": [null, null, true, true, 2, 2, 1, 0]},
+{"sample": false, "name": "a wider window counts earlier requests", "commands": [["limit", 1, 5], ["sliding"], ["allow", 1, "a"], ["allow", 4, "a"], ["limit_for", "a", 1, 20], ["wait", 4, "a"], ["tracked", 20], ["tracked", 21]], "expected": [null, null, true, false, null, 17, 1, 0]}
+]
+]

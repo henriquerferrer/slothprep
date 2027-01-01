@@ -1,0 +1,10 @@
+{
+	"title": "Turn-based game with replay",
+	"summary": "Rules and turns, then undo and redo, then saving a game as text and playing it back.",
+	"minutes": 60,
+	"levels": [
+		{ "title": "Turns and winning", "minutes": 20 },
+		{ "title": "Undo and redo", "minutes": 15 },
+		{ "title": "Save and replay", "minutes": 25 }
+	]
+}

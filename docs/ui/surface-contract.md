@@ -16,6 +16,8 @@ What holds on every screen of slothprep.
   on the page between rules, not in cards.
 - **Controls:** at least 44px tall. A `Button` acts, a link goes somewhere.
 - **Navigation:** pages, not overlays. Saving returns to the page that was edited.
+- **Rooms:** a page that is worked in, such as a drill, marks itself `data-wide` and
+  uses the full width: what to do on the left, the work on the right.
 - **States:** an empty list says what to do next (`Empty`); a failure says what
   happened and how to fix it (`ErrorNote`).
 - **Words:** plain, sentence case, no symbols standing in for words.

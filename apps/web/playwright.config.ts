@@ -5,6 +5,7 @@ import {
 	FIXTURE,
 	PROJECTS,
 	type ProjectName,
+	stateDir,
 } from "./e2e/env";
 
 const use: Record<ProjectName, object> = {
@@ -41,6 +42,7 @@ export default defineConfig({
 			PORT: String(PROJECTS[name].port),
 			CAREER_OPS_DIR: careerOpsDir(name),
 			SLOTHPREP_ALLOWED_HOSTS: "phone.test",
+			SLOTHPREP_STATE_DIR: stateDir(name),
 		},
 	})),
 });

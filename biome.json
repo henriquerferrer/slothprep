@@ -11,6 +11,7 @@
 			"!**/.nitro",
 			"!**/.tanstack",
 			"!**/*.md",
+			"!drills/*/tests.json",
 			"!.github"
 		]
 	},
