@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { Chat } from "./claude";
 import { COMPETENCIES, competencyOf } from "./competencies";
 import { localDate } from "./dates";
+import { wordsOf } from "./measure";
 import { type MockSetup, MockSetupSchema } from "./mock-setup";
 import type { Session } from "./sessions";
 
@@ -44,6 +45,9 @@ export type Mock = z.infer<typeof MockSchema>;
 const MAX_FOLLOW_UPS = 2;
 /** A page left open over night is not an answer that took all night. */
 const MAX_ANSWER_SECONDS = 15 * 60;
+/** What an answer takes of the interview: time to think and to type it. */
+const spent = (t: z.infer<typeof MockTurnSchema>) =>
+	Math.min(t.seconds ?? 0, 90 + 3 * wordsOf(t.answer ?? "").length);
 
 export const INTERVIEWER_SYSTEM = `You play the interviewer in a practice job interview. The person you talk to is the candidate.
 
@@ -115,7 +119,7 @@ function allowed(mock: Mock): Allowed {
 	const lastQuestion = turns.findLastIndex((t) => t.kind === "question");
 	const mayFollow = turns.length - 1 - lastQuestion < MAX_FOLLOW_UPS;
 	// Time spent answering, so an interview can be finished another day.
-	const used = turns.reduce((n, t) => n + (t.seconds ?? 0), 0);
+	const used = turns.reduce((n, t) => n + spent(t), 0);
 	if (used >= setup.minutes * 60) return "close";
 	if (asked >= setup.questions)
 		return mayFollow ? "follow-up-or-close" : "close";
@@ -259,7 +263,7 @@ export function openMocks(
 			if (meant && meant === text.trim()) return mock;
 			if (meant || turn !== mock.turns.length - 1) {
 				throw new Error(
-					"This question was answered in another tab, so this answer was not saved. Copy it if you want to keep it, then reload the page.",
+					"This question already has an answer, sent from here or from another tab, so this one was not saved. Copy it if you want to keep it, then reload the page.",
 				);
 			}
 		}

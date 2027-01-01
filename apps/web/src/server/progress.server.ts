@@ -2,7 +2,7 @@ import { countAttempts, type Progress } from "@slothprep/core/schedule";
 import { countScores } from "@slothprep/core/score";
 import { drillRoom } from "./drills.server";
 import { workspace } from "./open.server";
-import { scoredSessions } from "./scores.server";
+import { scores } from "./scores.server";
 
 const message = (e: unknown) =>
 	e instanceof Error ? e.message : "Progress could not be saved.";
@@ -26,8 +26,9 @@ export function readProgress(): {
 		const ws = workspace();
 		const { progress, problem } = ws.progress();
 		if (!progress) return { progress, problem: problem.reason };
-		const scored = scoredSessions();
-		const count = (p: Progress) => countScores(withAttempts(p), scored);
+		const { scored, unreadable } = scores();
+		const count = (p: Progress) =>
+			countScores(withAttempts(p), scored, unreadable);
 		const counted = count(progress);
 		if (counted === progress) return { progress, problem: null };
 		try {

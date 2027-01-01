@@ -142,6 +142,16 @@ describe("mock", () => {
 		expect((await m.next(id)).turns).toHaveLength(2);
 	});
 
+	it("does not let a night away use up a short interview", async () => {
+		const m = mocks();
+		const { id } = m.start({ ...setup, minutes: 5 }, "B");
+		replies = [Q("One?"), Q("Two?")];
+		await m.next(id);
+		m.answer(id, "We moved to a queue that confirms.", 43_200);
+		await m.next(id);
+		expect(sent[1]).not.toMatch(/must close/);
+	});
+
 	it("takes an answer only for the question it was given to", async () => {
 		const m = mocks();
 		const { id } = m.start(setup, "B");
@@ -151,7 +161,9 @@ describe("mock", () => {
 		// The reply got lost, so the page sends the same thing again.
 		expect(m.answer(id, "First tab.", 9, 0).turns[0]?.seconds).toBe(5);
 		await m.next(id);
-		expect(() => m.answer(id, "Second tab.", 5, 0)).toThrow(/another tab/);
+		expect(() => m.answer(id, "Second tab.", 5, 0)).toThrow(
+			/already has an answer/,
+		);
 		expect(m.get(id)?.turns[1]?.answer).toBeNull();
 	});
 
@@ -199,14 +211,15 @@ describe("mock", () => {
 			Q("Two?"),
 			"[question]\nThree?",
 		];
+		const long = "word ".repeat(200);
 		for (let i = 0; i < 3; i++) {
 			await m.next(id);
-			m.answer(id, "x", 500);
+			m.answer(id, long, 500);
 		}
 		await m.next(id);
 		expect(sent[2]).toContain("may ask a follow-up");
 		expect(sent[3]).not.toContain("may ask a follow-up");
-		m.answer(id, "x", 500);
+		m.answer(id, long, 500);
 		const done = await m.next(id);
 		expect(sent[4]).toMatch(/must close/);
 		// The interviewer asked anyway; the interview still ends.

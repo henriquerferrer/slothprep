@@ -375,6 +375,8 @@ describe("what comes back", () => {
 			title: "Newer evidence?",
 			history: [{ ref: "3" }, { ref: "4" }],
 		});
+		// One that cannot be read right now still does.
+		expect(countScores(inOrder, [recent], new Set(["3"]))).toBe(inOrder);
 		// A deleted session no longer counts.
 		expect(countScores(inOrder, [recent])).toEqual(first);
 	});

@@ -118,7 +118,7 @@ test("an answer is never filed under a question its tab did not show", async ({
 	);
 	await other.getByLabel("Your answer").fill("I answer in the second tab.");
 	await other.getByRole("button", { name: "Send answer" }).click();
-	await expect(other.getByRole("alert")).toContainText("in another tab");
+	await expect(other.getByRole("alert")).toContainText("already has an answer");
 	await expect(other.getByLabel("Your answer")).toHaveValue(
 		"I answer in the second tab.",
 	);
@@ -168,6 +168,9 @@ test("ending keeps an answer that was typed but not sent", async ({ page }) => {
 		page.getByRole("button", { name: "End without this answer" }),
 	).toHaveCount(0);
 	await expect(page.getByLabel("Your answer")).toBeEnabled();
+	await page.getByRole("button", { name: "End the interview" }).click();
+	await page.getByRole("button", { name: "Keep going" }).click();
+	await expect(page.getByLabel("Your answer")).toBeFocused();
 	await page.getByRole("button", { name: "End the interview" }).click();
 	await page.getByRole("button", { name: "Send this answer and end" }).click();
 	await expect(page).toHaveURL(/\/history\//);

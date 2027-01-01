@@ -43,8 +43,8 @@ export const ImportSchema = z.object({
 	kind: z.enum(["mock", "debrief"]),
 	text: z.string().min(1).max(500_000),
 	you: z.string().min(1).max(100),
-	/** Labels in the text that are not people. */
-	not: z.array(z.string().max(100)).max(100).default([]),
+	/** The labels in the text that are people. */
+	people: z.array(z.string().max(100)).max(100),
 });
 
 /** Saves a pasted transcript as a session, starts its score, returns its id. */
@@ -56,7 +56,7 @@ export const importTranscript = createServerFn({ method: "POST" })
 		const { readTranscript, toTurns } = await import(
 			"@slothprep/core/transcript"
 		);
-		const turns = toTurns(readTranscript(data.text, { not: data.not }), {
+		const turns = toTurns(readTranscript(data.text, { people: data.people }), {
 			you: data.you,
 		});
 		if (turns.length === 0) {

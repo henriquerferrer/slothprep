@@ -50,7 +50,7 @@ test("a finished mock is scored and its weakest point comes back", async ({
 	await expect(score).toContainText("medium confidence");
 	await expect(score).toContainText("Evidence and results");
 	await expect(score).toContainText("Um, I rebuilt the import");
-	await expect(score).toContainText("1 quote was left out");
+	await expect(score).toContainText("1 quote or sentence was left out");
 	await expect(page.getByText("You gave no result.")).toBeVisible();
 	await expect(page.getByText(/^11 words/)).toBeVisible();
 	await fits(page);
@@ -187,11 +187,21 @@ test("an import can leave out labels that are not people, and never takes over a
 	await page
 		.getByLabel("Transcript")
 		.fill(
-			"Dana: What did you check?\nSam: Two things.\nLatency: it was fine.\nDana: And later?\nSam: Again.\nLatency: still fine.",
+			"Dana: What did you check?\nSam: Two things.\nLatency: it was fine.\nDana: And later?\nSam: Again.\nLatency: still fine.\nPriya: Thank you both.",
 		);
+	// Spoke once, so it is offered and not decided.
+	const priya = page.getByRole("checkbox", { name: "Priya" });
+	await expect(priya).not.toBeChecked();
+	await priya.check();
 	await page.getByRole("checkbox", { name: "Latency" }).uncheck();
 	await expect(page.getByRole("radio", { name: /^Latency/ })).toHaveCount(0);
 	await page.getByRole("radio", { name: /^Sam/ }).check();
+	const split = page.getByRole("region", { name: "How it is read" });
+	await expect(split.getByRole("listitem").first()).toContainText(
+		"Latency: it was fine.",
+	);
+	await expect(split).toContainText("Not saved");
+	await expect(split).toContainText("Thank you both.");
 	await page.getByLabel("Round").selectOption("final");
 	await page.getByLabel("Date").fill("2026-12-20");
 	await page.getByLabel("A practice interview").check();

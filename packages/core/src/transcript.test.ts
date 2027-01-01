@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readTranscript, toTurns } from "./transcript";
+import { readTranscript, splitTurns, toTurns } from "./transcript";
 
 const turns = (text: string, you?: string) => {
 	const t = readTranscript(text);
@@ -133,10 +133,120 @@ describe("a pasted transcript", () => {
 		const text =
 			"Dana: What did you check?\nSam: Two things.\nLatency: fine.\nDana: And?\nSam: Again.\nLatency: fine.";
 		expect(readTranscript(text).speakers).toHaveLength(3);
-		const t = readTranscript(text, { not: ["Latency"] });
+		const t = readTranscript(text, {
+			people: ["Dana", "Sam"],
+		});
 		expect(toTurns(t, { you: "Sam" })[0]?.answer).toBe(
 			"Two things.\nLatency: fine.",
 		);
+	});
+
+	const heard = (text: string) =>
+		readTranscript(text)
+			.speakers.filter((s) => s.likely)
+			.map((s) => s.name);
+
+	it("does not miss someone who speaks only once", () => {
+		const asked =
+			"Dana: Why?\nSam: It broke.\nDana: And then?\nSam: We moved on.\nPriya: How did you test it?\nSam: With a canary.";
+		expect(heard(asked)).toEqual(["Sam", "Dana", "Priya"]);
+		expect(turns(asked, "Sam").at(-1)).toMatchObject({
+			question: "How did you test it?",
+			answer: "With a canary.",
+		});
+		const otter =
+			"Dana Roe  0:03\nWhy?\n\nSam Lee  0:09\nIt broke.\n\nDana Roe  0:12\nOk.\n\nSam Lee  0:15\nYes.\n\nPriya Shah  0:45\nTell me how.\n\nSam Lee  0:50\nA canary.";
+		expect(heard(otter)).toContain("Priya Shah");
+		// Could be a person, so it is offered, but not taken for one.
+		const maybe = readTranscript(
+			"Dana: Why?\nSam: It broke.\nDana: Ok?\nSam: Yes.\nLatency: fine.",
+		);
+		expect(maybe.speakers.at(-1)).toEqual({
+			name: "Latency",
+			turns: 1,
+			likely: false,
+		});
+		expect(toTurns(maybe, { you: "Sam" }).at(-1)?.answer).toBe(
+			"Yes.\nLatency: fine.",
+		);
+	});
+
+	it.each([
+		["## What I learned"],
+		["**Storage**"],
+		["**Cost:** low"],
+		["- Cost: low"],
+		["Cost: low"],
+		["key: value"],
+		["Deploy 10:30"],
+	])("keeps a repeated %j inside the answers of a chat", (line) => {
+		const text = `You said:\nFirst.\n${line}\nUse locks.\nChatGPT said:\nAnd then?\nYou said:\nSecond.\n${line}\nUse canaries.`;
+		expect(turns(text).map((t) => t.answer)).toEqual([
+			`First.\n${line}\nUse locks.`,
+			`Second.\n${line}\nUse canaries.`,
+		]);
+	});
+
+	it.each([
+		["headings", "## What I learned"],
+		["bullets", "- Cost: low"],
+	])("keeps repeated %s apart from names written another way", (_, line) => {
+		const text = `Dana: Why?\nSam: One.\n${line}\nDana: And?\nSam: Two.\n${line}`;
+		expect(heard(text)).toEqual(["Dana", "Sam"]);
+	});
+
+	it.each([
+		["a wide colon", "田中：なぜ？\n佐藤：壊れた。", "佐藤", "壊れた。"],
+		[
+			"last name first",
+			"Roe, Dana   0:03\nWhy?\nLee, Sam   0:09\nIt broke.",
+			"Lee, Sam",
+			"It broke.",
+		],
+		[
+			"last name first for one of them",
+			"Roe, Dana   0:03\nWhy?\nSam Lee   0:09\nIt broke.",
+			"Sam Lee",
+			"It broke.",
+		],
+		[
+			"a date and a time",
+			"Dana Roe   1/12/2026 10:02 AM\nWhy?\nSam Lee   1/12/2026 10:03 AM\nIt broke.",
+			"Sam Lee",
+			"It broke.",
+		],
+		["bullets", "- Dana: Why?\n- Me: It broke.", "Me", "It broke."],
+		["slanted names", "*Dana:* Why?\n*Me:* It broke.", "Me", "It broke."],
+		["hard spaces", "Dana:\u00a0Why?\nMe:\u00a0It broke.", "Me", "It broke."],
+		[
+			"a phone number",
+			"+1 555 010 0199  0:03\nWhy?\nSam Lee  0:09\nIt broke.",
+			"Sam Lee",
+			"It broke.",
+		],
+		[
+			"a title and a degree",
+			"Dr. Dana Roe, PhD: Why?\nSam Lee: It broke.",
+			"Sam Lee",
+			"It broke.",
+		],
+	])("reads %s", (_, text, you, answer) => {
+		expect(turns(text, you)).toMatchObject([{ answer }]);
+		expect(turns(text, you)[0]?.question).not.toBe("");
+	});
+
+	it("takes one name in capitals and without for the same person", () => {
+		const t = readTranscript("me: One.\nDana: And?\nMe: Two.");
+		expect(t.speakers).toMatchObject([{ name: "me", turns: 2 }, { turns: 1 }]);
+		expect(toTurns(t, { you: "me" }).map((x) => x.answer)).toEqual([
+			"One.",
+			"Two.",
+		]);
+	});
+
+	it("says what comes after the last answer, as that is not saved", () => {
+		const t = readTranscript("Dana: Why?\nMe: It broke.\nDana: Thanks, bye.");
+		expect(splitTurns(t, { you: "Me" }).after).toBe("Thanks, bye.");
 	});
 
 	it("finds nobody in plain text", () => {

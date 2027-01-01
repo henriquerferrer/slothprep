@@ -337,6 +337,8 @@ const results = (p: Progress) =>
 export function countScores(
 	progress: Progress,
 	scored: readonly { id: string; session: Session; score: Score }[],
+	/** Sessions that are there but cannot be read now. Theirs stay as they are. */
+	unreadable: ReadonlySet<string> = new Set(),
 ): Progress {
 	const inOrder = [...scored].sort(
 		(a, b) =>
@@ -348,12 +350,15 @@ export function countScores(
 			results(progress).some((r) => r.ref === id && r.scoredAt === score.at),
 		) &&
 		results(progress).every(
-			(r) => !r.scoredAt || inOrder.some(({ id }) => id === r.ref),
+			(r) =>
+				!r.scoredAt ||
+				unreadable.has(r.ref) ||
+				inOrder.some(({ id }) => id === r.ref),
 		);
 	if (upToDate) return progress;
 	// Each one depends on those before it, so all are counted again in order.
 	let p = results(progress)
-		.filter((r) => r.scoredAt)
+		.filter((r) => r.scoredAt && !unreadable.has(r.ref))
 		.reduce((q, r) => withdraw(q, r.ref), progress);
 	for (const { id, session, score } of inOrder) {
 		// The day it was held. Scoring an old session today does not make it new.

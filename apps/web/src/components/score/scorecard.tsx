@@ -141,7 +141,7 @@ function Verdict({ score, scoredOn }: { score: Score; scoredOn: string }) {
 			</dl>
 			<p className="text-muted-foreground">
 				{score.droppedQuotes > 0 &&
-					`${score.droppedQuotes} quote${score.droppedQuotes === 1 ? " was" : "s were"} left out because you did not say ${score.droppedQuotes === 1 ? "it" : "them"}. `}
+					`${score.droppedQuotes} quote${score.droppedQuotes === 1 ? " or sentence was" : "s or sentences were"} left out because the transcript does not back ${score.droppedQuotes === 1 ? "it" : "them"} up. `}
 				Scored by Claude on {longDate(scoredOn)}. It can be wrong.
 			</p>
 		</>

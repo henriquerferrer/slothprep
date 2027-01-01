@@ -1,5 +1,5 @@
 import { ROUNDS, type Round } from "@slothprep/core/sessions";
-import { readTranscript, toTurns } from "@slothprep/core/transcript";
+import { readTranscript, splitTurns } from "@slothprep/core/transcript";
 import {
 	useMutation,
 	useQueryClient,
@@ -35,14 +35,25 @@ function ImportPage() {
 	const [text, setText] = useState("");
 	const [chosen, setChosen] = useState<string | null>(null);
 	const pasted = useDeferredValue(text);
-	const [not, setNot] = useState<string[]>([]);
-	const transcript = useMemo(
-		() => readTranscript(pasted, { not }),
-		[pasted, not],
+	// What was ticked by hand, as long as it is about this text.
+	const [ticked, setTicked] = useState<string[] | null>(null);
+	const first = useMemo(() => readTranscript(pasted), [pasted]);
+	const byHand = ticked?.filter((n) =>
+		first.speakers.some((s) => s.name === n),
 	);
-	const people = transcript.speakers.filter((s) => !not.includes(s.name));
+	const names = byHand?.length
+		? byHand
+		: first.speakers.filter((s) => s.likely).map((s) => s.name);
+	const key = names.join("\n");
+	const transcript = useMemo(
+		() => readTranscript(pasted, { people: key.split("\n") }),
+		[pasted, key],
+	);
+	const people = transcript.speakers.filter((s) => names.includes(s.name));
+	const doubtful = transcript.speakers.filter((s) => !s.likely);
 	const you = people.find((s) => s.name === chosen)?.name ?? transcript.you;
-	const answers = you ? toTurns(transcript, { you }).length : 0;
+	const split = you ? splitTurns(transcript, { you }) : null;
+	const answers = split?.turns.length ?? 0;
 	const save = useMutation({
 		mutationFn: (form: FormData) =>
 			importTranscript({
@@ -53,7 +64,7 @@ function ImportPage() {
 					kind: String(form.get("kind")) as "mock" | "debrief",
 					text,
 					you: you ?? "",
-					not,
+					people: names,
 				},
 			}),
 		onSuccess: async (id) => {
@@ -93,11 +104,12 @@ function ImportPage() {
 						No speakers found. Start each turn with a name and a colon.
 					</p>
 				)}
-				{transcript.speakers.length > 2 && (
+				{(transcript.speakers.length > 2 || doubtful.length > 0) && (
 					<fieldset>
 						<legend className="font-semibold">Who was there?</legend>
 						<p className="pb-1.5 text-muted-foreground">
-							Untick what is not a person, such as a word with a colon.
+							Tick everyone who spoke. The words of anyone left out stay in the
+							answer or question before them.
 						</p>
 						<div className="flex flex-wrap gap-2">
 							{transcript.speakers.map((s) => (
@@ -107,12 +119,12 @@ function ImportPage() {
 								>
 									<input
 										type="checkbox"
-										checked={!not.includes(s.name)}
+										checked={names.includes(s.name)}
 										onChange={(e) =>
-											setNot((all) =>
+											setTicked(
 												e.target.checked
-													? all.filter((n) => n !== s.name)
-													: [...all, s.name],
+													? [...names, s.name]
+													: names.filter((n) => n !== s.name),
 											)
 										}
 										className="size-4 accent-canopy"
@@ -151,6 +163,7 @@ function ImportPage() {
 						)}
 					</fieldset>
 				)}
+				{split && answers > 0 && <Split {...split} />}
 				<Choices
 					label="What was it?"
 					name="kind"
@@ -199,5 +212,37 @@ function ImportPage() {
 				</div>
 			</form>
 		</>
+	);
+}
+
+/** What will be saved, so words that ended up in the wrong place are seen. */
+function Split({ turns, after }: ReturnType<typeof splitTurns>) {
+	return (
+		<section aria-labelledby="split">
+			<h2 id="split" className="pb-1.5 font-semibold">
+				How it is read
+			</h2>
+			<ol
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
+				tabIndex={0}
+				aria-labelledby="split"
+				className="relative max-h-96 divide-y overflow-y-auto border-y"
+			>
+				{turns.map((t, i) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: shown in order, never moved
+					<li key={i} className="grid gap-1 py-3 pr-2">
+						<p className="line-clamp-3 whitespace-pre-line text-muted-foreground">
+							{t.question || "No question before this answer"}
+						</p>
+						<p className="whitespace-pre-line">{t.answer}</p>
+					</li>
+				))}
+			</ol>
+			{after && (
+				<p className="pt-3 text-muted-foreground">
+					<strong>Not saved,</strong> because no answer follows: {after}
+				</p>
+			)}
+		</section>
 	);
 }

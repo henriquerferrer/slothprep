@@ -60,9 +60,26 @@ export function verifyQuote(
 	return null;
 }
 
-const SENTENCE = /(?<=[.!?…]["”'’)]?)\s+/;
-const QUOTED = /["“]([^"“”]+)["”]/g;
+/** In any kind of quotation marks. An apostrophe inside a word is not one. */
+const QUOTED =
+	/["“”„«]([^"“”„«»]+)["“”»]|(?<![\p{L}\p{N}])['‘]((?:[^'‘’]|['’](?=\p{L}))+)['’](?!\p{L})/gu;
 const COUNT = /\b\d+\s+(?:fillers?|filler words|hedges?|hedge words|words)\b/gi;
+
+/** Cut where a new sentence starts, never inside a quote. */
+function sentencesOf(text: string): string[] {
+	const plain = text.replace(QUOTED, (q) => {
+		const end = /[.!?…]['"”’»]$/.test(q) ? "." : "x";
+		return `${"X".repeat(q.length - 1)}${end}`;
+	});
+	const out: string[] = [];
+	let from = 0;
+	for (const m of plain.matchAll(/(?<=[.!?…][)\]]?)\s+(?!\p{Ll})/gu)) {
+		out.push(text.slice(from, m.index));
+		from = m.index + m[0].length;
+	}
+	out.push(text.slice(from));
+	return out;
+}
 
 /**
  * Free text without the sentences that quote something nobody said or give a
@@ -72,12 +89,13 @@ export function checkedText(
 	text: string,
 	said: readonly string[],
 ): { text: string; dropped: number } {
-	const sentences = text.split(SENTENCE);
+	const sentences = sentencesOf(text);
 	const kept = sentences.filter(
 		(s) =>
 			[...s.matchAll(QUOTED)].every(
-				([, q = ""]) =>
-					tokens(q).length < MIN_WORDS || said.some((a) => occursIn(q, a)),
+				([, double, single]) =>
+					tokens(double ?? single ?? "").length < MIN_WORDS ||
+					said.some((a) => occursIn(double ?? single ?? "", a)),
 			) &&
 			(s.match(COUNT) ?? []).every((c) =>
 				said.some((a) => a.toLowerCase().includes(c.toLowerCase())),

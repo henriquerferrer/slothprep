@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RunKey } from "#/components/run-key";
 import { TimeRuler } from "#/components/time-ruler";
 import { Button, ErrorNote, inputClass, Tag } from "#/components/ui";
+import { useArmed } from "#/lib/armed";
 import { problemText } from "#/lib/page";
 import {
 	answerMock,
@@ -33,6 +34,7 @@ export function MockRoom({
 	const [ending, setEnding] = useState(false);
 	const draft = useDraft(mock.id, mock.turns.length);
 	const box = useRef<HTMLTextAreaElement>(null);
+	const armed = useArmed(ending);
 
 	// Hanging up cuts the interviewer off, which is then not a failure.
 	const ended = useRef(false);
@@ -179,7 +181,6 @@ export function MockRoom({
 						<span className="pointer-coarse:hidden text-muted-foreground text-sm">
 							<RunKey /> sends it
 						</span>
-						{/* Stays where it is, so a double click opens and closes. */}
 						<Button
 							variant="plain"
 							className="ml-auto"
@@ -195,17 +196,26 @@ export function MockRoom({
 								Your answers are saved and scored. You cannot go on with it.
 							</p>
 							<div className="flex flex-wrap gap-2">
-								<Button variant="quiet" onClick={() => setEnding(false)}>
+								<Button
+									variant="quiet"
+									onClick={() => {
+										setEnding(false);
+										box.current?.focus();
+									}}
+								>
 									Keep going
 								</Button>
 								{open && draft.text.trim() && (
-									<Button onClick={() => send({ andEnd: true })}>
+									<Button
+										disabled={!armed}
+										onClick={() => send({ andEnd: true })}
+									>
 										Send this answer and end
 									</Button>
 								)}
 								<Button
 									variant="danger"
-									disabled={phase === "saving"}
+									disabled={!armed || phase === "saving"}
 									onClick={end}
 								>
 									{open && draft.text.trim()

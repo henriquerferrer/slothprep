@@ -7,41 +7,67 @@ interface Line {
 	speaker: string | null;
 	text: string;
 }
+export interface Speaker {
+	name: string;
+	turns: number;
+	/** Taken for a person. Otherwise it may be one, for the user to decide. */
+	likely: boolean;
+}
 export interface Transcript {
 	lines: Line[];
-	/** Every label that may be a person, most turns first. */
-	speakers: { name: string; turns: number }[];
+	/** Every label that may be a person, the likely ones and most turns first. */
+	speakers: Speaker[];
 	/** A guess, when a name gives it away. */
 	you: string | null;
 }
 
 const CLOCK = String.raw`\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?(?:\s?[ap]\.?m\b\.?)?`;
 const TIME = String.raw`[[(]?${CLOCK}[\])]?`;
-const NAME = String.raw`\p{L}[\p{L}\p{M}\p{N}_ .'’-]{0,39}?`;
+const DATE = String.raw`(?:\d{1,4}[./-]\d{1,2}[./-]\d{1,4},?\s+)?`;
+const NAME = String.raw`\p{L}[\p{L}\p{M}\p{N}_ .,'’-]{0,39}?`;
+/** Next to a time it can also be a phone number. */
+const CALLER = String.raw`(?:${NAME}|\+?\d[\d ()-]{5,18}\d)`;
 /** Said about a speaker, such as a company: "Dana (Acme)". */
 const ABOUT = String.raw`(?:\s*\([^()]{1,40}\))?`;
+const STRONG = String.raw`(?:\*\*|__|\*|_)?`;
 
-// "Name: text", with a time before or after the name.
+// "Name: text", with a time before or after the name. Group 1 is a bullet and
+// group 2 an emphasis, which say how the line is written.
 const LABEL = new RegExp(
-	String.raw`^\s*(?:${TIME}\s*[-–—]?\s*)?(?:\*\*|__)?(${NAME})${ABOUT}(?:\s*${TIME})?(?:\*\*|__)?\s*:(?:\*\*|__)?(?:\s+|$)(.*)$`,
+	String.raw`^\s*([-*•]\s+)?(?:${TIME}\s*[-–—]?\s*)?(${STRONG})(${NAME})${ABOUT}(?:\s*${TIME})?${STRONG}\s*(?::${STRONG}(?:\s+|$)|：\s*)(.*)$`,
 	"iu",
 );
 // A line that only says who speaks next.
-const ALONE = [
-	new RegExp(
-		String.raw`^\s*\[?(${NAME})\]?${ABOUT}\s*[|,-]?\s*${TIME}\s*$`,
-		"iu",
-	),
-	new RegExp(String.raw`^\s*(?:\*\*|__)(${NAME})${ABOUT}(?:\*\*|__)\s*$`, "iu"),
-	new RegExp(String.raw`^\s*#{1,6}\s+(${NAME})${ABOUT}\s*$`, "iu"),
-	/^\s*((?:you|chatgpt|claude|gemini|copilot) (?:said|responded))\s*$/iu,
+const ALONE: [style: string, line: RegExp][] = [
+	[
+		"time",
+		new RegExp(
+			String.raw`^\s*\[?(${CALLER})\]?${ABOUT}\s*[|,-]?\s*${DATE}${TIME}\s*$`,
+			"iu",
+		),
+	],
+	[
+		"bold",
+		new RegExp(
+			String.raw`^\s*(?:\*\*|__)(${NAME})${ABOUT}(?:\*\*|__)\s*$`,
+			"iu",
+		),
+	],
+	["heading", new RegExp(String.raw`^\s*#{1,6}\s+(${NAME})${ABOUT}\s*$`, "iu")],
+	[
+		"said",
+		/^\s*((?:you|chatgpt|claude|gemini|copilot) (?:said|responded))\s*$/iu,
+	],
 ];
 const VOICE = /^\s*<v(?:\.[^\s>]+)*\s+([^>]+)>(.*)$/iu;
 const CUE = new RegExp(String.raw`^\s*${CLOCK}\s+-->\s+${CLOCK}`, "iu");
 
 const YOU = /^(you|you said|me|user|human|candidate|interviewee|i)$/i;
 const THEM =
-	/^(interviewer|assistant|ai|model|chatgpt|chatgpt said|claude|claude said|claude responded|gemini|gemini said|copilot|copilot said|recruiter|hiring manager)$/i;
+	/^(interviewer(?: \d+)?|assistant|ai|model|chatgpt|chatgpt said|claude|claude said|claude responded|gemini|gemini said|copilot|copilot said|recruiter|hiring manager)$/i;
+/** A chat has two sides and no one else, whatever its text looks like. */
+const APP =
+	/^(assistant|ai|model|(chatgpt|claude|gemini|copilot)( said| responded)?)$/i;
 // What people write before a colon inside an answer.
 const PART =
 	/^(situation|task|action|actions|result|results|reflection|context|background|problem|challenge|solution|approach|outcome|impact|lesson|lessons|learning|learnings|example|note|notes|summary|first|second|third|finally|pros|cons|step \d+|todo|time|date)$/i;
@@ -59,43 +85,104 @@ function withoutCues(lines: string[]): string[] {
 	);
 }
 
-function labelOf(line: string): { name: string; text: string } | null {
+interface Label {
+	name: string;
+	text: string;
+	/** How the line is written. People are all written the same way. */
+	style: string;
+}
+
+function labelOf(line: string): Label | null {
 	const voice = VOICE.exec(line);
-	if (voice) return { name: voice[1]?.trim() ?? "", text: voice[2] ?? "" };
-	for (const alone of ALONE) {
-		const name = alone.exec(line)?.[1]?.trim();
-		if (name) return { name, text: "" };
+	if (voice) {
+		return {
+			name: voice[1]?.trim() ?? "",
+			text: voice[2] ?? "",
+			style: "voice",
+		};
 	}
-	const m = LABEL.exec(line);
-	const name = m?.[1]?.trim();
-	return name ? { name, text: m?.[2] ?? "" } : null;
+	for (const [style, alone] of ALONE) {
+		const name = alone.exec(line)?.[1]?.trim();
+		if (name) return { name, text: "", style };
+	}
+	const [, bullet, strong, name, text = ""] = LABEL.exec(line) ?? [];
+	if (!name) return null;
+	const style = `label${bullet ? " bullet" : ""}${strong ? " strong" : ""}`;
+	return { name: name.trim(), text, style };
+}
+
+/** "Dana Roe" and "Ana de la Cruz", but not "what I did". */
+const looksLikeName = (name: string) =>
+	name.split(/\s+/).length <= 5 &&
+	!/^\p{Ll}/u.test(name) &&
+	name
+		.split(/\s+/)
+		.every(
+			(w) =>
+				!/^\p{Ll}/u.test(w) ||
+				/^(de|la|da|di|van|von|den|der|bin|al|el)$/.test(w),
+		);
+
+function speakersIn(labels: Label[]): Speaker[] {
+	const seen = new Map<string, Label & { turns: number; asks: boolean }>();
+	for (const l of labels) {
+		const old = seen.get(l.name);
+		const asks = /[?？]\s*$/.test(l.text);
+		if (!old) seen.set(l.name, { ...l, turns: 1, asks });
+		else {
+			old.turns++;
+			old.asks ||= asks;
+		}
+	}
+	const known = (n: string) => YOU.test(n) || THEM.test(n);
+	const all = [...seen.values()].filter(
+		(l) =>
+			!PART.test(l.name) &&
+			(l.turns > 1 || known(l.name) || looksLikeName(l.name)),
+	);
+	const chat =
+		all.some((l) => APP.test(l.name)) && all.some((l) => YOU.test(l.name));
+	const style = (all.find((l) => known(l.name)) ?? all[0])?.style;
+	const sure = all.filter(
+		(l) =>
+			known(l.name) ||
+			(!chat &&
+				l.style === style &&
+				// "Latency:" in an answer is not a person. A person speaks more than
+				// once, or asks something, or has a time.
+				(l.turns > 1 || l.asks || style === "time" || style === "voice")),
+	);
+	// One question and one answer can be all there is.
+	const likely = new Set(
+		sure.length < 2 && !chat && all.length > 1 ? all : sure,
+	);
+	return all
+		.map((l) => ({ name: l.name, turns: l.turns, likely: likely.has(l) }))
+		.sort((a, b) => Number(b.likely) - Number(a.likely) || b.turns - a.turns);
 }
 
 export function readTranscript(
 	text: string,
-	/** Labels the user says are not people. */
-	{ not = [] }: { not?: readonly string[] } = {},
+	/** Who spoke, when the user has said so. */
+	{ people: chosen }: { people?: readonly string[] } = {},
 ): Transcript {
+	const spelled = new Map<string, string>();
 	const raw = withoutCues(
 		text.replace(/\r\n?|[\u2028\u2029]/g, "\n").split("\n"),
 	)
 		.map((l) => l.replace(/<\/v>/gi, ""))
-		.map((line) => ({ line, label: labelOf(line) }));
-	const seen = new Map<string, number>();
-	for (const { label } of raw) {
-		if (label) seen.set(label.name, (seen.get(label.name) ?? 0) + 1);
-	}
-	const known = (n: string) => YOU.test(n) || THEM.test(n);
-	// "Latency:" in an answer is not a person. A person speaks more than once,
-	// unless it is all one question and one answer.
-	const maybe = [...seen]
-		.filter(([n]) => !PART.test(n))
-		.map(([name, turns]) => ({ name, turns }));
-	const often = maybe.filter((s) => s.turns > 1 || known(s.name));
-	const speakers = (often.length > 1 || maybe.length < 2 ? often : maybe).sort(
-		(a, b) => b.turns - a.turns,
+		.map((line) => {
+			const label = labelOf(line);
+			if (!label) return { line, label };
+			// "me" and "Me" are one person, by the name that came first.
+			const same = label.name.toLowerCase();
+			if (!spelled.has(same)) spelled.set(same, label.name);
+			return { line, label: { ...label, name: spelled.get(same) ?? "" } };
+		});
+	const speakers = speakersIn(raw.flatMap(({ label }) => label ?? []));
+	const people = speakers.filter((s) =>
+		chosen ? chosen.includes(s.name) : s.likely,
 	);
-	const people = speakers.filter((s) => !not.includes(s.name));
 	const names = new Set(people.map((s) => s.name));
 	const lines = raw.map(
 		({ line, label }): Line =>
@@ -114,8 +201,14 @@ export function readTranscript(
 	return { lines, speakers, you: only(YOU) ?? other(only(THEM)) };
 }
 
-/** Questions and answers. Everyone who is not `you` is asking. */
-export function toTurns(t: Transcript, who: { you: string }): Turn[] {
+/**
+ * Questions and answers. Everyone who is not `you` is asking. `after` is what
+ * was said after the last answer, which belongs to none.
+ */
+export function splitTurns(
+	t: Transcript,
+	who: { you: string },
+): { turns: Turn[]; after: string } {
 	const turns: Turn[] = [];
 	let question: string[] = [];
 	let answer: string[] = [];
@@ -144,6 +237,10 @@ export function toTurns(t: Transcript, who: { you: string }): Turn[] {
 		}
 		into?.push(text);
 	}
+	const after = answer.length > 0 ? "" : question.join("\n").trim();
 	close();
-	return turns;
+	return { turns, after };
 }
+
+export const toTurns = (t: Transcript, who: { you: string }): Turn[] =>
+	splitTurns(t, who).turns;

@@ -99,10 +99,18 @@ export function scoreState(id: string) {
 }
 
 /** Every session with a readable score. */
-export const scoredSessions = () =>
-	workspace()
-		.sessions()
-		.sessions.flatMap(({ id, session }) => {
-			const { score } = readScore(id);
-			return score ? [{ id, session, score }] : [];
-		});
+export const scoredSessions = () => scores().scored;
+
+/** Scores, and the ids of sessions whose score cannot be read right now. */
+export function scores() {
+	const { sessions, problems } = workspace().sessions();
+	const unreadable = new Set(
+		problems.map((p) => p.path.replace(/^.*\/|\.md$/g, "")),
+	);
+	const scored = sessions.flatMap(({ id, session }) => {
+		const { score, problem } = readScore(id);
+		if (problem) unreadable.add(id);
+		return score ? [{ id, session, score }] : [];
+	});
+	return { scored, unreadable };
+}
