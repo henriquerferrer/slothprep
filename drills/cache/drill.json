@@ -1,4 +1,5 @@
 {
+	"order": 12,
 	"title": "Cache with eviction",
 	"summary": "Least recently used, then entries of different sizes, then least frequently used.",
 	"minutes": 45,

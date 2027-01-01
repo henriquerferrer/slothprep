@@ -10,5 +10,26 @@ export const WrittenBySchema = z.object({
 export const DraftStampSchema = WrittenBySchema.extend({
 	/** The save this page started from. */
 	base: WrittenBySchema.nullable(),
+	/** The last save of an earlier page whose unsent code this one goes on with. */
+	after: WrittenBySchema.optional(),
 });
+type WrittenBy = z.infer<typeof WrittenBySchema>;
 export type DraftStamp = z.infer<typeof DraftStampSchema>;
+
+/**
+ * Whether a save may replace what `current` wrote. "late" was overtaken by a
+ * newer save from its own page; "conflict" would undo another page's work.
+ */
+export function place(
+	stamp: DraftStamp,
+	current: WrittenBy | null,
+): "next" | "late" | "conflict" {
+	if (!current) return "next";
+	const { writer, seq } = current;
+	if (stamp.writer === writer) return stamp.seq < seq ? "late" : "next";
+	const { base, after } = stamp;
+	return (base?.writer === writer && base.seq === seq) ||
+		(after?.writer === writer && seq <= after.seq)
+		? "next"
+		: "conflict";
+}

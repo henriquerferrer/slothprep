@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
+import { emptyProgress, type Progress, record } from "./schedule";
 import { openWorkspace, WorkspaceError } from "./workspace";
 
 const FIXTURE = fileURLToPath(
@@ -244,4 +245,35 @@ it("lists sessions newest first", () => {
 		.sessions.map((s) => s.session.date);
 	expect(dates).toEqual([...dates].sort().reverse());
 	expect(dates[0]).toBe("2027-02-01");
+});
+describe("progress", () => {
+	const change = (p: Progress) =>
+		record(
+			p,
+			{ key: "drill:a", kind: "drill", title: "A" },
+			{ ref: "1", at: "2027-01-01T10:00:00.000Z", rating: "good", seconds: 1 },
+		);
+
+	it("starts empty, and saves beside the prep files", () => {
+		const ws = openWorkspace(root);
+		expect(ws.progress()).toEqual({ progress: emptyProgress(), problem: null });
+		ws.updateProgress(change);
+		expect(ws.progress().progress?.items["drill:a"]?.title).toBe("A");
+		expect(existsSync(join(root, "interview-prep/progress.json"))).toBe(true);
+	});
+
+	it("reports a damaged file and never writes over it", () => {
+		const ws = openWorkspace(root);
+		const file = join(root, "interview-prep/progress.json");
+		writeFileSync(file, '{"version":1,"items":');
+		expect(ws.progress()).toMatchObject({
+			progress: null,
+			problem: { path: "interview-prep/progress.json" },
+		});
+		expect(() => ws.updateProgress(change)).toThrow(/progress\.json/);
+		expect(readFileSync(file, "utf8")).toBe('{"version":1,"items":');
+		expect(ws.problems().map((p) => p.path)).toContain(
+			"interview-prep/progress.json",
+		);
+	});
 });

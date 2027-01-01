@@ -1,5 +1,5 @@
 import type { DraftStamp, Files } from "@slothprep/core/attempts";
-import { DraftStampSchema } from "@slothprep/core/draft-stamp";
+import { DraftStampSchema, place } from "@slothprep/core/draft-stamp";
 import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { saveDraft } from "#/server/drills";
@@ -18,6 +18,7 @@ export class Draft {
 	#writer = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 	#seq = 0;
 	#base: DraftStamp["base"];
+	#after: DraftStamp["after"];
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#listeners = new Set<() => void>();
 
@@ -50,7 +51,8 @@ export class Draft {
 		clearTimeout(this.#timer);
 		const sent = this.files;
 		const wasUnsaved = this.unsaved;
-		const stamp = { writer: this.#writer, seq: ++this.#seq, base: this.#base };
+		this.#seq++;
+		const stamp = this.#stamp();
 		try {
 			const reply = await request({ id: this.#id, files: sent, stamp });
 			if (reply.refusal !== null) {
@@ -66,6 +68,7 @@ export class Draft {
 		} catch (e) {
 			if (wasUnsaved || this.files !== sent) {
 				this.#to("failed");
+				if (this.files === sent) this.keep("tried");
 				this.#later(RETRY);
 			}
 			throw e;
@@ -93,29 +96,43 @@ export class Draft {
 		return this.state === "saved";
 	}
 
+	#stamp(): DraftStamp {
+		return {
+			writer: this.#writer,
+			seq: this.#seq,
+			base: this.#base,
+			...(this.#after && { after: this.#after }),
+		};
+	}
+
 	/**
-	 * The page is going away. The save may arrive after the next page has asked
-	 * for the code, or not at all, so this browser keeps a copy as well.
+	 * Leaves a copy of unsaved code in this browser. A save may reach the server
+	 * after the next page has asked for the code, or never.
+	 *
+	 * The copy carries the number of the save with exactly this code: the one just
+	 * tried, or the one about to be sent. Any later save may hold more.
 	 */
-	leave() {
+	keep(save: "tried" | "next") {
 		if (!this.unsaved) return;
 		const copy: Copy = {
 			files: this.files,
-			stamp: { writer: this.#writer, seq: this.#seq + 1, base: this.#base },
+			stamp: { ...this.#stamp(), seq: this.#seq + (save === "next" ? 1 : 0) },
 		};
 		try {
 			localStorage.setItem(copyKey(this.#id), JSON.stringify(copy));
 		} catch {
-			// No room or not allowed. The save below is still sent.
+			// No room or not allowed. The save is still sent.
 		}
-		void this.save({ leaving: true });
 	}
 
-	/** Goes on as the page that left `copy`, so its late save cannot win. */
-	static resume(id: string, { files, stamp }: Copy) {
-		const draft = new Draft(id, files, stamp.base);
-		draft.#writer = stamp.writer;
-		draft.#seq = stamp.seq;
+	/** Goes on with a copy. `server` says who wrote the code that is saved now. */
+	static resume(
+		id: string,
+		{ files, stamp }: Copy,
+		server: DraftStamp["base"],
+	) {
+		const draft = new Draft(id, files, server);
+		draft.#after = { writer: stamp.writer, seq: stamp.seq };
 		draft.state = "typing";
 		unsaved.set(id, draft);
 		draft.#later(0);
@@ -170,11 +187,9 @@ function copyLeft(id: string, server: DraftStamp["base"]): Copy | null {
 		const copy = CopySchema.parse(
 			JSON.parse(localStorage.getItem(copyKey(id)) ?? ""),
 		);
-		const { writer, seq, base } = copy.stamp;
 		const newer =
-			server?.writer === writer
-				? server.seq < seq
-				: server?.writer === base?.writer && server?.seq === base?.seq;
+			place(copy.stamp, server) === "next" &&
+			!(server?.writer === copy.stamp.writer && server.seq === copy.stamp.seq);
 		if (newer) return copy;
 		forgetCopy(id);
 	} catch {
@@ -193,18 +208,22 @@ export function openDraft(
 	const kept = unsaved.get(id);
 	if (kept) return kept;
 	const copy = copyLeft(id, server);
-	return copy ? Draft.resume(id, copy) : new Draft(id, files, server);
+	return copy ? Draft.resume(id, copy, server) : new Draft(id, files, server);
 }
 
 export function useDraftState(draft: Draft): State {
 	useEffect(() => {
-		const leave = () => draft.leave();
+		const leave = () => {
+			draft.keep("next");
+			void draft.save({ leaving: true });
+		};
 		// Before unloading, so the save is sent ahead of a reload's request.
 		window.addEventListener("beforeunload", leave);
 		window.addEventListener("pagehide", leave);
 		return () => {
 			window.removeEventListener("beforeunload", leave);
 			window.removeEventListener("pagehide", leave);
+			draft.keep("next");
 			void draft.save();
 		};
 	}, [draft]);

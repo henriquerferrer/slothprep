@@ -1,4 +1,5 @@
 {
+	"order": 2,
 	"title": "Bank ledger",
 	"summary": "Accounts and transfers, then rankings, then scheduled payments, then merging accounts.",
 	"minutes": 90,

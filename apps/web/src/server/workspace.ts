@@ -39,7 +39,22 @@ const getToday = createServerFn({ method: "GET" }).handler(async () => {
 		.sort((a, b) => (a.at ?? "9999").localeCompare(b.at ?? "9999"));
 	const { stories, problems } = storiesIfReadable();
 	const { sessions } = ws.sessions();
+	const { dueItems, schedule } = await import("@slothprep/core/schedule");
+	const { readiness } = await import("@slothprep/core/readiness");
+	const { drillRoom } = await import("./drills.server");
+	const { readProgress } = await import("./progress.server");
+	const { progress, problem } = readProgress();
+	const fresh = drillRoom().drills.find(
+		(d) => progress && !progress.items[`drill:${d.id}`],
+	);
 	return {
+		progressProblem: problem,
+		due: progress && dueItems(progress, today),
+		/** The next date something comes back, when nothing is due now. */
+		nextDue:
+			(progress && schedule(progress).find((i) => i.due > today)?.due) ?? null,
+		fresh: fresh ? { id: fresh.id, title: fresh.title } : null,
+		readiness: progress && readiness(progress),
 		upcoming,
 		storyCount: stories.length,
 		gaps: coverage(stories).filter((c) => c.storyIds.length === 0),

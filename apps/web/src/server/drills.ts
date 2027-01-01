@@ -11,8 +11,13 @@ const Code = Id.extend({
 
 const getDrills = createServerFn({ method: "GET" }).handler(async () => {
 	const { drillRoom } = await import("./drills.server");
+	const { readProgress } = await import("./progress.server");
+	const { dueItems } = await import("@slothprep/core/schedule");
+	const { localDate } = await import("@slothprep/core/dates");
 	const { drills, attempts } = drillRoom();
 	const all = attempts.list();
+	const { progress } = readProgress();
+	const due = progress ? dueItems(progress, localDate(new Date())) : [];
 	return drills.map((d) => {
 		const mine = all.filter((a) => a.drillId === d.id);
 		return {
@@ -24,6 +29,7 @@ const getDrills = createServerFn({ method: "GET" }).handler(async () => {
 			attempts: mine.length,
 			best: Math.max(0, ...mine.map((a) => a.passed.length)),
 			last: mine[0]?.startedAt ?? null,
+			due: due.some((i) => i.key === `drill:${d.id}`),
 			open: attempts.current(d.id, mine) !== null,
 		};
 	});
@@ -53,11 +59,23 @@ const getAttempt = createServerFn({ method: "GET" })
 		const { drillRoom } = await import("./drills.server");
 		const { publicDrill, sourceFiles } = await import("@slothprep/core/drills");
 		const { join } = await import("node:path");
+		const { readProgress } = await import("./progress.server");
+		const { schedule } = await import("@slothprep/core/schedule");
 		const { drills, attempts } = drillRoom();
 		const attempt = attempts.get(data.id);
 		const drill = drills.find((d) => d.id === attempt?.drillId);
 		if (!attempt || !drill) return null;
+		const { progress, problem } = readProgress();
+		const item = progress?.items[`drill:${drill.id}`];
+		const counted = item?.history.some((h) => h.ref === attempt.id);
 		return {
+			/** When the drill comes back, once this attempt has been counted. */
+			due:
+				(progress &&
+					counted &&
+					schedule(progress).find((i) => i.key === `drill:${drill.id}`)?.due) ||
+				null,
+			progressProblem: problem,
 			attempt,
 			drill: publicDrill(drill, attempt.level),
 			files: attempts.files(attempt.id),

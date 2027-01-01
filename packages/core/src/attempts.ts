@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { type DraftStamp, WrittenBySchema } from "./draft-stamp";
+import { type DraftStamp, place, WrittenBySchema } from "./draft-stamp";
 import { type CaseResult, runCases } from "./drill-runner";
 import { casesUpTo, type Drill, type SourceFile, sourceFiles } from "./drills";
 
@@ -161,16 +161,12 @@ export function openAttempts(
 		if (attempt.finishedAt) {
 			throw new DraftRefusedError("This attempt is finished.");
 		}
-		if (stamp && attempt.draft) {
-			const { writer, seq } = attempt.draft;
-			if (stamp.writer === writer) {
-				// Overtaken on the way by a later save from the same page.
-				if (stamp.seq < seq) return attempt;
-			} else if (stamp.base?.writer !== writer || stamp.base.seq !== seq) {
-				throw new DraftRefusedError(
-					"This code was changed in another tab, so nothing typed here is saved.",
-				);
-			}
+		const placed = stamp ? place(stamp, attempt.draft) : "next";
+		if (placed === "late") return attempt;
+		if (placed === "conflict") {
+			throw new DraftRefusedError(
+				"This code was changed in another tab, so nothing typed here is saved.",
+			);
 		}
 		const allowed = drillOf(attempt.drillId).starter.map((f) => f.path);
 		for (const [path, text] of Object.entries(next)) {

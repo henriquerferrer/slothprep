@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 import { cn } from "#/lib/utils";
 
 export const buttonClass = cva(
@@ -71,10 +71,13 @@ export function Section({
 	children: ReactNode;
 	className?: string;
 }) {
+	const id = useId();
 	return (
-		<section className={cn("pb-10", className)}>
+		<section aria-labelledby={id} className={cn("pb-10", className)}>
 			<div className="flex flex-wrap items-baseline justify-between gap-x-4 pb-3">
-				<h2 className="font-bold text-xl">{title}</h2>
+				<h2 id={id} className="font-bold text-xl">
+					{title}
+				</h2>
 				{aside && <div className="text-muted-foreground">{aside}</div>}
 			</div>
 			{children}
@@ -160,5 +163,42 @@ export function Field({
 			{hint && <span className="block text-muted-foreground">{hint}</span>}
 			<span className="mt-1.5 block">{children}</span>
 		</label>
+	);
+}
+
+/** One choice out of a few, all visible. */
+export function Choices({
+	label,
+	name,
+	options,
+	defaultValue,
+}: {
+	label: string;
+	name: string;
+	options: readonly (readonly [value: string, label: string])[];
+	defaultValue?: string;
+}) {
+	return (
+		<fieldset>
+			<legend className="pb-1.5 font-semibold">{label}</legend>
+			<div className="flex flex-wrap gap-2">
+				{options.map(([value, text]) => (
+					<label
+						key={value}
+						className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-control bg-surface px-4 has-checked:border-canopy has-checked:bg-lichen"
+					>
+						<input
+							type="radio"
+							name={name}
+							value={value}
+							defaultChecked={value === defaultValue}
+							required
+							className="size-4 accent-canopy"
+						/>
+						{text}
+					</label>
+				))}
+			</div>
+		</fieldset>
 	);
 }
