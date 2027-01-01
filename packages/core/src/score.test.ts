@@ -114,10 +114,57 @@ describe("a score", () => {
 			})),
 		});
 		expect(s.dimensions[0]?.quotes).toEqual([
-			{ question: 2, text: "“i think  we lost a week.”" },
-			{ question: 1, text: "two\nengineers wanted" },
+			{ question: 2, text: "I think we lost a week" },
+			{ question: 1, text: "two engineers wanted" },
 		]);
 		expect(s.droppedQuotes).toBe(0);
+	});
+
+	it("shows what was said, not how the model wrote it", () => {
+		const turn = {
+			question: "How did it go?",
+			competencies: [],
+			answer: "We grew −5% in Q1, about $5 million. यह मेरी टीम थी।",
+		};
+		const s = scoreOf(
+			{ ...session, answer_seconds: [1], turns: [turn] },
+			grade({
+				answers: [],
+				dimensions: grade().dimensions.map((d) => ({
+					...d,
+					quotes: [
+						{ question: 1, text: "We grew +5% in Q1" },
+						{ question: 1, text: "about €5 million" },
+						{ question: 1, text: "5% in Q1" },
+						{ question: 1, text: "यह मेरा टीम थी" },
+					],
+				})),
+			}),
+			options,
+		);
+		expect(s.dimensions[0]?.quotes.map((q) => q.text)).toEqual([
+			"We grew −5% in Q1",
+			"about $5 million",
+			"−5% in Q1",
+		]);
+	});
+
+	it("leaves out sentences with words or counts nobody checked", () => {
+		const s = score({
+			reason:
+				'You said "I have never shipped anything" twice. The decision was clear.',
+			dimensions: grade().dimensions.map((d) => ({
+				...d,
+				why: "You used 14 filler words. “I ran a two-week spike” is concrete.",
+			})),
+			answers: grade().answers.map((a) => ({
+				...a,
+				gap: "At “we hired forty people” you lost me.",
+			})),
+		});
+		expect(s.reason).toBe("The decision was clear.");
+		expect(s.dimensions[0]?.why).toBe("“I ran a two-week spike” is concrete.");
+		expect(s.answers[0]?.gap).toBeNull();
 	});
 
 	it("does not take a word or part of a word for a quote", () => {
@@ -309,6 +356,27 @@ describe("what comes back", () => {
 			{ rating: "again" },
 		]);
 		expect(countScores(p, [entry("3", later)])).toBe(p);
+	});
+
+	it("gives the same schedule whatever order sessions are scored in", () => {
+		const strong = score({
+			dimensions: grade().dimensions.map((d) => ({
+				...d,
+				level: d.id === "ownership" ? 3 : 4,
+				question: `Newer ${d.id}?`,
+			})),
+		});
+		const old = entry("3", score());
+		const recent = entry("4", strong);
+		const inOrder = countScores(emptyProgress(), [old, recent]);
+		const first = countScores(emptyProgress(), [recent]);
+		expect(countScores(first, [old, recent])).toEqual(inOrder);
+		expect(inOrder.items["question:evidence"]).toMatchObject({
+			title: "Newer evidence?",
+			history: [{ ref: "3" }, { ref: "4" }],
+		});
+		// A deleted session no longer counts.
+		expect(countScores(inOrder, [recent])).toEqual(first);
 	});
 
 	it("does not count a real interview as a mock", () => {

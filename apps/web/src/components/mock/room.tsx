@@ -2,6 +2,7 @@ import { type AnswerMeasures, measureAnswer } from "@slothprep/core/measure";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RunKey } from "#/components/run-key";
 import { TimeRuler } from "#/components/time-ruler";
 import { Button, ErrorNote, inputClass, Tag } from "#/components/ui";
 import { problemText } from "#/lib/page";
@@ -33,7 +34,11 @@ export function MockRoom({
 	const draft = useDraft(mock.id, mock.turns.length);
 	const box = useRef<HTMLTextAreaElement>(null);
 
+	// Hanging up cuts the interviewer off, which is then not a failure.
+	const ended = useRef(false);
+
 	const end = useCallback(async () => {
+		ended.current = true;
 		setPhase("saving");
 		setProblem(null);
 		try {
@@ -41,9 +46,15 @@ export function MockRoom({
 			await client.invalidateQueries({ queryKey: ["mock"] });
 			await client.invalidateQueries({ queryKey: ["files"] });
 			await (session
-				? navigate({ to: "/history/$id", params: { id: session } })
-				: navigate({ to: "/mock" }));
+				? navigate({
+						to: "/history/$id",
+						params: { id: session },
+						// Coming back here would only send on to there again.
+						replace: true,
+					})
+				: navigate({ to: "/mock", replace: true }));
 		} catch (e) {
+			ended.current = false;
 			setProblem(problemText(e));
 			setPhase("stuck");
 		}
@@ -63,8 +74,9 @@ export function MockRoom({
 					if (part.mock.finishedAt) return end();
 				}
 			}
-			setPhase("answering");
+			if (!ended.current) setPhase("answering");
 		} catch (e) {
+			if (ended.current) return;
 			setProblem(problemText(e));
 			setPhase("stuck");
 		}
@@ -82,14 +94,20 @@ export function MockRoom({
 		if (phase === "answering") box.current?.focus();
 	}, [phase]);
 
-	async function send() {
+	async function send({ andEnd = false } = {}) {
 		if (phase !== "answering" || !draft.text.trim()) return;
 		setPhase("speaking");
+		setProblem(null);
 		setHeard("");
 		try {
 			setMock(
 				await answerMock({
-					data: { id: mock.id, text: draft.text, seconds: draft.seconds() },
+					data: {
+						id: mock.id,
+						turn: mock.turns.length - 1,
+						text: draft.text,
+						seconds: draft.seconds(),
+					},
 				}),
 			);
 			draft.clear();
@@ -97,7 +115,7 @@ export function MockRoom({
 			setProblem(problemText(e));
 			return setPhase("answering");
 		}
-		await listen();
+		await (andEnd ? end() : listen());
 	}
 
 	const current = mock.turns.at(-1);
@@ -158,28 +176,45 @@ export function MockRoom({
 						<Button type="submit" disabled={!open || !draft.text.trim()}>
 							Send answer
 						</Button>
-						<span className="text-muted-foreground text-sm max-lg:hidden">
-							⌘ Enter
+						<span className="pointer-coarse:hidden text-muted-foreground text-sm">
+							<RunKey /> sends it
 						</span>
-						{ending ? (
-							<Button
-								variant="danger"
-								className="ml-auto"
-								disabled={phase === "saving"}
-								onClick={end}
-							>
-								End it now
-							</Button>
-						) : (
-							<Button
-								variant="plain"
-								className="ml-auto"
-								onClick={() => setEnding(true)}
-							>
-								End the interview
-							</Button>
-						)}
+						{/* Stays where it is, so a double click opens and closes. */}
+						<Button
+							variant="plain"
+							className="ml-auto"
+							aria-expanded={ending}
+							onClick={() => setEnding(!ending)}
+						>
+							End the interview
+						</Button>
 					</div>
+					{ending && (
+						<div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-clay border-l-4 bg-sunken px-4 py-3">
+							<p>
+								Your answers are saved and scored. You cannot go on with it.
+							</p>
+							<div className="flex flex-wrap gap-2">
+								<Button variant="quiet" onClick={() => setEnding(false)}>
+									Keep going
+								</Button>
+								{open && draft.text.trim() && (
+									<Button onClick={() => send({ andEnd: true })}>
+										Send this answer and end
+									</Button>
+								)}
+								<Button
+									variant="danger"
+									disabled={phase === "saving"}
+									onClick={end}
+								>
+									{open && draft.text.trim()
+										? "End without this answer"
+										: "End it now"}
+								</Button>
+							</div>
+						</div>
+					)}
 				</form>
 			</section>
 			<Live

@@ -131,6 +131,47 @@ describe("mock", () => {
 		expect(() => m.answer(id, "b", 1)).toThrow(/no open question/);
 	});
 
+	it("counts the time spent answering, not the days in between", async () => {
+		const m = mocks();
+		const { id } = m.start(setup, "B");
+		replies = [Q("One?"), Q("Two?")];
+		await m.next(id);
+		// The page was left open over night.
+		m.answer(id, "x", 40_000);
+		now = new Date("2027-01-02T10:00:00Z");
+		expect((await m.next(id)).turns).toHaveLength(2);
+	});
+
+	it("takes an answer only for the question it was given to", async () => {
+		const m = mocks();
+		const { id } = m.start(setup, "B");
+		replies = [Q("One?"), "[follow-up]\nWhy?"];
+		await m.next(id);
+		m.answer(id, "First tab.", 5, 0);
+		// The reply got lost, so the page sends the same thing again.
+		expect(m.answer(id, "First tab.", 9, 0).turns[0]?.seconds).toBe(5);
+		await m.next(id);
+		expect(() => m.answer(id, "Second tab.", 5, 0)).toThrow(/another tab/);
+		expect(m.get(id)?.turns[1]?.answer).toBeNull();
+	});
+
+	it("does not ask more questions than planned, whatever Claude calls them", async () => {
+		const m = mocks();
+		const { id } = m.start({ ...setup, questions: 1 }, "B");
+		replies = [Q("One?"), Q("Two?"), Q("Three?"), Q("Four?")];
+		for (let i = 0; i < 3; i++) {
+			await m.next(id);
+			m.answer(id, "x", 1);
+		}
+		const done = await m.next(id);
+		expect(done.turns.map((t) => t.kind)).toEqual([
+			"question",
+			"follow-up",
+			"follow-up",
+		]);
+		expect(done.finishedAt).not.toBeNull();
+	});
+
 	it("gives a page that was reloaded mid-question the same question", async () => {
 		const m = mocks();
 		const { id } = m.start(setup, "B");
@@ -160,13 +201,12 @@ describe("mock", () => {
 		];
 		for (let i = 0; i < 3; i++) {
 			await m.next(id);
-			m.answer(id, "x", 1);
+			m.answer(id, "x", 500);
 		}
 		await m.next(id);
 		expect(sent[2]).toContain("may ask a follow-up");
 		expect(sent[3]).not.toContain("may ask a follow-up");
-		m.answer(id, "x", 1);
-		now = new Date("2027-01-01T10:31:00Z");
+		m.answer(id, "x", 500);
 		const done = await m.next(id);
 		expect(sent[4]).toMatch(/must close/);
 		// The interviewer asked anyway; the interview still ends.

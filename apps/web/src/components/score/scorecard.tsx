@@ -76,7 +76,7 @@ export function Scorecard({ id }: { id: string }) {
 								</p>
 							</Empty>
 						)}
-						{score && <Verdict score={score} />}
+						{score && <Verdict score={score} scoredOn={data.scoredOn ?? ""} />}
 					</div>
 				)}
 			</Section>
@@ -92,7 +92,7 @@ export function Scorecard({ id }: { id: string }) {
 	);
 }
 
-function Verdict({ score }: { score: Score }) {
+function Verdict({ score, scoredOn }: { score: Score; scoredOn: string }) {
 	return (
 		<>
 			<div className="max-w-prose">
@@ -102,7 +102,7 @@ function Verdict({ score }: { score: Score }) {
 					{!score.verbatim &&
 						", judged on content only because these may not be your exact words"}
 				</p>
-				<p className="pt-3 text-lg">{score.reason}</p>
+				{score.reason && <p className="pt-3 text-lg">{score.reason}</p>}
 			</div>
 			<dl className="divide-y border-y">
 				{score.dimensions.map((d) => (
@@ -115,7 +115,7 @@ function Verdict({ score }: { score: Score }) {
 							<Level level={d.level} />
 						</dt>
 						<dd className="grid max-w-prose gap-2">
-							<p>{d.why}</p>
+							{d.why && <p>{d.why}</p>}
 							{d.quotes.map((q) => (
 								<blockquote
 									key={q.text}
@@ -124,7 +124,7 @@ function Verdict({ score }: { score: Score }) {
 									“{q.text}”{" "}
 									<a
 										href={`#answer-${q.question}`}
-										className="whitespace-nowrap text-canopy underline underline-offset-4"
+										className="inline-flex min-h-11 items-center whitespace-nowrap px-1 text-canopy underline underline-offset-4"
 									>
 										Answer {q.question}
 									</a>
@@ -142,7 +142,7 @@ function Verdict({ score }: { score: Score }) {
 			<p className="text-muted-foreground">
 				{score.droppedQuotes > 0 &&
 					`${score.droppedQuotes} quote${score.droppedQuotes === 1 ? " was" : "s were"} left out because you did not say ${score.droppedQuotes === 1 ? "it" : "them"}. `}
-				Scored by Claude on {longDate(score.at.slice(0, 10))}. It can be wrong.
+				Scored by Claude on {longDate(scoredOn)}. It can be wrong.
 			</p>
 		</>
 	);

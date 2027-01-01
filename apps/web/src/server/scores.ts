@@ -14,7 +14,7 @@ const getScore = createServerFn({ method: "GET" })
 		const state = scoreState(data.id);
 		if (!state) return null;
 		const { progress, problem } = readProgress();
-		const { localDate } = await import("@slothprep/core/dates");
+		const { localDate, localDay } = await import("@slothprep/core/dates");
 		const key = `question:${state.score?.weakest}`;
 		const due =
 			(progress && schedule(progress).find((i) => i.key === key)?.due) || null;
@@ -22,6 +22,7 @@ const getScore = createServerFn({ method: "GET" })
 			...state,
 			/** When the weakest dimension comes back. */
 			due,
+			scoredOn: state.score && localDay(state.score.at),
 			dueNow: due !== null && due <= localDate(new Date()),
 			progressProblem: problem,
 		};
@@ -42,6 +43,8 @@ export const ImportSchema = z.object({
 	kind: z.enum(["mock", "debrief"]),
 	text: z.string().min(1).max(500_000),
 	you: z.string().min(1).max(100),
+	/** Labels in the text that are not people. */
+	not: z.array(z.string().max(100)).max(100).default([]),
 });
 
 /** Saves a pasted transcript as a session, starts its score, returns its id. */
@@ -53,7 +56,9 @@ export const importTranscript = createServerFn({ method: "POST" })
 		const { readTranscript, toTurns } = await import(
 			"@slothprep/core/transcript"
 		);
-		const turns = toTurns(readTranscript(data.text), { you: data.you });
+		const turns = toTurns(readTranscript(data.text, { not: data.not }), {
+			you: data.you,
+		});
 		if (turns.length === 0) {
 			throw new Error("This person gives no answers in the transcript.");
 		}

@@ -17,7 +17,7 @@ import { confidentialNames } from "./mock.server";
 import { workspace } from "./open.server";
 
 // Scoring takes up to a few minutes, so it goes on without the page that asked.
-const running = new Map<string, AbortController>();
+const running = new Set<string>();
 const failed = new Map<string, string>();
 
 const message = (e: unknown) =>
@@ -28,7 +28,12 @@ export function saveSession(session: Session): string {
 	const ws = workspace();
 	const base = sessionFileName(session).replace(/\.md$/, "");
 	let id = base;
-	for (let n = 2; ws.read(`interview-prep/sessions/${id}.md`) !== null; n++) {
+	// A score whose session was deleted must not become this one's.
+	const taken = (name: string) =>
+		[`interview-prep/sessions/${name}.md`, scorePath(name)].some(
+			(path) => ws.read(path) !== null,
+		);
+	for (let n = 2; taken(id); n++) {
 		id = `${base}-${n}`;
 	}
 	ws.write(`interview-prep/sessions/${id}.md`, serializeSession(session), {
@@ -57,18 +62,21 @@ function readScore(id: string): {
 export function startScoring(id: string): void {
 	const session = sessionOf(id);
 	if (!session || running.has(id)) return;
-	const ws = workspace();
-	const company = ws.companies().find((c) => c.sessionIds.includes(id));
-	const control = new AbortController();
-	running.set(id, control);
+	running.add(id);
 	failed.delete(id);
-	gradeSession(session, {
-		id,
-		briefing: interviewerBriefing(ws, company?.slug ?? null),
-		model: env.SLOTHPREP_GRADER_MODEL,
-		names: confidentialNames(),
-		signal: control.signal,
-	})
+	// Inside, because these files can be unreadable too, and the session is
+	// already saved by then.
+	const grade = async () => {
+		const ws = workspace();
+		const company = ws.companies().find((c) => c.sessionIds.includes(id));
+		return gradeSession(session, {
+			id,
+			briefing: interviewerBriefing(ws, company?.slug ?? null),
+			model: env.SLOTHPREP_GRADER_MODEL,
+			names: confidentialNames(),
+		});
+	};
+	grade()
 		.then((score) => workspace().write(scorePath(id), serializeScore(score)))
 		.catch((e) => {
 			failed.set(id, message(e));

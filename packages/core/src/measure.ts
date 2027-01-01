@@ -1,7 +1,7 @@
 // Everything here is counted in code. Claude is given these numbers and never
 // asked to work them out.
 
-const WORD = /[\p{L}\p{N}]+(?:[.,'’-][\p{L}\p{N}]+)*/gu;
+export const WORD = /[\p{L}\p{N}\p{M}]+(?:[.,'’-][\p{L}\p{N}\p{M}]+)*/gu;
 const WORDS_PER_MINUTE = 150;
 
 export function wordsOf(text: string): string[] {
@@ -45,6 +45,15 @@ const HEDGES = [
 const NOT_BEFORE =
 	/\b(?:what|which|this|that|some|any|every|each|one|a|the|same|different|these|those|two|three)\s+$/;
 
+// "Do you know how" and "as you know" are not fillers.
+const KNOWS =
+	/\b(?:do|did|does|if|as|what|that|when|would|should|may|might|can|let)\s$/;
+const KNOWS_WHAT =
+	/^\s(?:how|what|who|where|when|why|that|if|whether|the|about)\b/;
+// "Phase I" is a number, and "i.e." an abbreviation.
+const NUMBERED =
+	/\b(?:phase|part|level|type|class|tier|stage|volume|chapter|war|grade)\s$/;
+
 const plain = (text: string) =>
 	text.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ");
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -54,9 +63,14 @@ const phrase = (p: string) =>
 function countEach(text: string, phrases: readonly string[]) {
 	const found: Record<string, number> = {};
 	for (const p of phrases) {
-		const n = [...text.matchAll(phrase(p))].filter(
-			(m) => !/ of$/.test(p) || !NOT_BEFORE.test(text.slice(0, m.index)),
-		).length;
+		const n = [...text.matchAll(phrase(p))].filter((m) => {
+			const before = text.slice(0, m.index);
+			if (p === "you know") {
+				const after = text.slice(m.index + p.length);
+				return !KNOWS.test(before) && !KNOWS_WHAT.test(after);
+			}
+			return !/ of$/.test(p) || !NOT_BEFORE.test(before);
+		}).length;
 		if (n > 0) found[p] = n;
 	}
 	return found;
@@ -84,7 +98,11 @@ export function measureAnswer(
 	// "like" is a filler only when the speaker sets it off.
 	const like = t.match(/, like,/g)?.length ?? 0;
 	if (like > 0) fillers.like = like;
-	const pronoun = (p: string) => t.match(phrase(p))?.length ?? 0;
+	const pronoun = (p: string) =>
+		[...t.matchAll(phrase(p))].filter(
+			(m) =>
+				!NUMBERED.test(t.slice(0, m.index)) && !t.startsWith("i.e", m.index),
+		).length;
 	return {
 		words,
 		seconds,

@@ -90,7 +90,7 @@ function SetupPage() {
 										{ROUND_LABEL[m.round].toLowerCase()}
 									</span>
 									<span className="text-muted-foreground">
-										{longDate(m.startedAt.slice(0, 10))}
+										{longDate(m.startedOn)}
 									</span>
 								</Link>
 							</li>

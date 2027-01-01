@@ -176,3 +176,29 @@ test("a failed score says why and can be tried again", async ({
 	await expect(score).toContainText("Missing");
 	expect(counted()).toMatchObject([{ rating: "again" }]);
 });
+
+test("an import can leave out labels that are not people, and never takes over an old score", async ({
+	page,
+}, info) => {
+	const taken = "practice-final-2026-12-20";
+	// Left behind when someone deleted only the session.
+	writeFileSync(join(folder(info.project.name), `${taken}.score.json`), "{}");
+	await page.goto("/import");
+	await page
+		.getByLabel("Transcript")
+		.fill(
+			"Dana: What did you check?\nSam: Two things.\nLatency: it was fine.\nDana: And later?\nSam: Again.\nLatency: still fine.",
+		);
+	await page.getByRole("checkbox", { name: "Latency" }).uncheck();
+	await expect(page.getByRole("radio", { name: /^Latency/ })).toHaveCount(0);
+	await page.getByRole("radio", { name: /^Sam/ }).check();
+	await page.getByLabel("Round").selectOption("final");
+	await page.getByLabel("Date").fill("2026-12-20");
+	await page.getByLabel("A practice interview").check();
+	await fits(page);
+	await page.getByRole("button", { name: "Import and score" }).click();
+	await expect(page).toHaveURL(new RegExp(`/history/${taken}-2`));
+	expect(
+		parseSession(read(info.project.name, `${taken}-2.md`)).turns[0]?.answer,
+	).toBe("Two things.\nLatency: it was fine.");
+});

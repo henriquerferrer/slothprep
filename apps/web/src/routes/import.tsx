@@ -35,9 +35,13 @@ function ImportPage() {
 	const [text, setText] = useState("");
 	const [chosen, setChosen] = useState<string | null>(null);
 	const pasted = useDeferredValue(text);
-	const transcript = useMemo(() => readTranscript(pasted), [pasted]);
-	const you =
-		transcript.speakers.find((s) => s.name === chosen)?.name ?? transcript.you;
+	const [not, setNot] = useState<string[]>([]);
+	const transcript = useMemo(
+		() => readTranscript(pasted, { not }),
+		[pasted, not],
+	);
+	const people = transcript.speakers.filter((s) => !not.includes(s.name));
+	const you = people.find((s) => s.name === chosen)?.name ?? transcript.you;
 	const answers = you ? toTurns(transcript, { you }).length : 0;
 	const save = useMutation({
 		mutationFn: (form: FormData) =>
@@ -49,6 +53,7 @@ function ImportPage() {
 					kind: String(form.get("kind")) as "mock" | "debrief",
 					text,
 					you: you ?? "",
+					not,
 				},
 			}),
 		onSuccess: async (id) => {
@@ -88,11 +93,41 @@ function ImportPage() {
 						No speakers found. Start each turn with a name and a colon.
 					</p>
 				)}
-				{transcript.speakers.length > 0 && (
+				{transcript.speakers.length > 2 && (
+					<fieldset>
+						<legend className="font-semibold">Who was there?</legend>
+						<p className="pb-1.5 text-muted-foreground">
+							Untick what is not a person, such as a word with a colon.
+						</p>
+						<div className="flex flex-wrap gap-2">
+							{transcript.speakers.map((s) => (
+								<label
+									key={s.name}
+									className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-control bg-surface px-4 has-checked:border-canopy has-checked:bg-lichen"
+								>
+									<input
+										type="checkbox"
+										checked={!not.includes(s.name)}
+										onChange={(e) =>
+											setNot((all) =>
+												e.target.checked
+													? all.filter((n) => n !== s.name)
+													: [...all, s.name],
+											)
+										}
+										className="size-4 accent-canopy"
+									/>
+									{s.name}
+								</label>
+							))}
+						</div>
+					</fieldset>
+				)}
+				{people.length > 0 && (
 					<fieldset>
 						<legend className="pb-1.5 font-semibold">Which one is you?</legend>
 						<div className="flex flex-wrap gap-2">
-							{transcript.speakers.map((s) => (
+							{people.map((s) => (
 								<label
 									key={s.name}
 									className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-control bg-surface px-4 has-checked:border-canopy has-checked:bg-lichen"

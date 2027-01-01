@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { parseSession } from "@slothprep/core/sessions";
 import { careerOpsDir } from "./env";
 
@@ -94,4 +94,85 @@ test("an interview left without an answer is not saved", async ({ page }) => {
 	await expect(
 		page.getByRole("heading", { level: 1, name: "Mock interview" }),
 	).toBeVisible();
+});
+
+const begin = async (page: Page, questions = "3") => {
+	await page.goto("/mock");
+	await page.getByLabel("Questions", { exact: true }).fill(questions);
+	await page.getByRole("button", { name: "Start the interview" }).click();
+	await expect(page.getByLabel("Your answer")).toBeEnabled();
+};
+
+test("an answer is never filed under a question its tab did not show", async ({
+	page,
+	context,
+}) => {
+	await begin(page);
+	const other = await context.newPage();
+	await other.goto(page.url());
+	await expect(other.getByLabel("Your answer")).toBeEnabled();
+	await page.getByLabel("Your answer").fill("I answer in the first tab.");
+	await page.getByRole("button", { name: "Send answer" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"What would you do differently now?",
+	);
+	await other.getByLabel("Your answer").fill("I answer in the second tab.");
+	await other.getByRole("button", { name: "Send answer" }).click();
+	await expect(other.getByRole("alert")).toContainText("in another tab");
+	await expect(other.getByLabel("Your answer")).toHaveValue(
+		"I answer in the second tab.",
+	);
+	await other.reload();
+	await expect(other.getByRole("heading", { level: 1 })).toHaveText(
+		"What would you do differently now?",
+	);
+});
+
+test("an answer sends after a night, and again when the reply is lost", async ({
+	page,
+}) => {
+	await begin(page);
+	await page.evaluate(() => {
+		for (const key of Object.keys(sessionStorage)) {
+			if (!key.startsWith("mock-")) continue;
+			const draft = JSON.parse(sessionStorage.getItem(key) ?? "{}");
+			draft.startedAt -= 11 * 3_600_000;
+			sessionStorage.setItem(key, JSON.stringify(draft));
+		}
+	});
+	await page.reload();
+	await page.getByLabel("Your answer").fill("I slept on it.");
+	// The server gets it, the page never hears back.
+	await page.route(
+		"**/_serverFn/**",
+		async (route) => {
+			await route.fetch();
+			await route.abort();
+		},
+		{ times: 1 },
+	);
+	await page.getByRole("button", { name: "Send answer" }).click();
+	await expect(page.getByRole("alert")).toBeVisible();
+	await page.getByRole("button", { name: "Send answer" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"What would you do differently now?",
+	);
+});
+
+test("ending keeps an answer that was typed but not sent", async ({ page }) => {
+	await begin(page);
+	await page.getByLabel("Your answer").fill("My only answer, never sent.");
+	// A double click opens the question and closes it again.
+	await page.getByRole("button", { name: "End the interview" }).dblclick();
+	await expect(
+		page.getByRole("button", { name: "End without this answer" }),
+	).toHaveCount(0);
+	await expect(page.getByLabel("Your answer")).toBeEnabled();
+	await page.getByRole("button", { name: "End the interview" }).click();
+	await page.getByRole("button", { name: "Send this answer and end" }).click();
+	await expect(page).toHaveURL(/\/history\//);
+	await expect(page.getByText("My only answer, never sent.")).toBeVisible();
+	// Back leads to where it was started, not into a loop.
+	await page.goBack();
+	await expect(page).toHaveURL(/\/mock$/);
 });

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { askJson } from "./claude";
 import { localDate } from "./dates";
 import { type AnswerMeasures, measureAnswer } from "./measure";
-import { type Quote, verifyQuote } from "./quotes";
+import { checkedText, type Quote, verifyQuote } from "./quotes";
 import { DIMENSIONS, type DimensionId, RUBRIC_VERSION } from "./rubric";
 import {
 	type Progress,
@@ -122,7 +122,7 @@ export const ScoreSchema = z.object({
 			measures: MeasuresSchema.nullable(),
 		}),
 	),
-	/** Quotes the grader gave that the candidate did not say. */
+	/** Quotes and sentences left out because nobody said what they quote. */
 	droppedQuotes: z.number().int(),
 });
 export type Score = z.infer<typeof ScoreSchema>;
@@ -183,7 +183,7 @@ Rules:
 - Grade what was said, not what the candidate may have meant. Do not reward confidence, length or jargon. Most answers are not strong; level 3 is a good answer at the level of the role.
 - Give every dimension of the rubric exactly once, with the level whose description fits best.
 - "why" is one or two plain sentences to the candidate ("you"), naming what decided the level.
-- "quotes" are one to three passages from the candidate's answers, copied word for word, at least three words long, with the number of their question. Never quote the interviewer and never join separate passages. Every quote is checked against the transcript.
+- "quotes" are one to three passages from the candidate's answers, copied word for word, at least three words long, with the number of their question. Never quote the interviewer and never join separate passages. Every quote is checked against the transcript. Put no quotes in "why", "gap" or "reason".
 - "question" is one new interview question that makes the candidate practise this dimension. Not one from the transcript and not a rewording of one.
 - Give every answer exactly once. "gap" is the first thing an interviewer would miss, in one sentence, or null if nothing is missing. "quote" is the passage the gap is about, copied word for word, or null. "next" is one concrete thing to do differently next time. Never write the answer for them and never suggest facts they did not mention.
 - "measured" holds counts made by a program. Use them for delivery; do not count anything yourself and do not repeat the numbers. If an answer's list of names is not empty, the candidate said a name they must keep confidential: make that the gap.
@@ -236,6 +236,13 @@ export function scoreOf(
 		if (!found) droppedQuotes++;
 		return found ? [found] : [];
 	};
+	// Questions too: "you did not answer “…”" may quote the interviewer.
+	const heard = [...said, ...session.turns.map((t) => t.question)];
+	const sure = (text: string): string => {
+		const { text: kept, dropped } = checkedText(text, heard);
+		droppedQuotes += dropped;
+		return kept;
+	};
 	const rubric = judged(measures !== null);
 	const dimensions = rubric.map(({ id, label }) => {
 		const d = grade.dimensions.find((g) => g.id === id);
@@ -248,7 +255,7 @@ export function scoreOf(
 			id,
 			label,
 			level: d.level,
-			why: d.why,
+			why: sure(d.why),
 			quotes: d.quotes.flatMap(checked),
 			question: d.question,
 		};
@@ -264,7 +271,7 @@ export function scoreOf(
 		rubric: { version: RUBRIC_VERSION, dimensions: rubric },
 		call: grade.call,
 		confidence: grade.confidence,
-		reason: grade.reason,
+		reason: sure(grade.reason),
 		dimensions,
 		weakest: dimensions.find((d) => d.level === lowest)?.id,
 		answers: session.turns.map((_, i) => {
@@ -276,7 +283,7 @@ export function scoreOf(
 			return {
 				question: i + 1,
 				status: a?.status ?? null,
-				gap: a?.gap ?? null,
+				gap: (a?.gap && sure(a.gap)) || null,
 				// Words from another answer would mislead next to this one.
 				quote: quote?.question === i + 1 ? quote.text : null,
 				next: a?.next ?? null,
@@ -320,8 +327,11 @@ export async function gradeSession(
 
 const BY_LEVEL = ["again", "hard", "good", "easy"] as const;
 
+const results = (p: Progress) =>
+	Object.values(p.items).flatMap((i) => i.history);
+
 /**
- * Adds scores to the schedule, each once. The weakest dimension comes back as a
+ * Makes the schedule follow from these scores and no others, each once. The weakest dimension comes back as a
  * new question; one that already does moves on with every later session.
  */
 export function countScores(
@@ -333,14 +343,19 @@ export function countScores(
 			a.session.date.localeCompare(b.session.date) ||
 			a.score.at.localeCompare(b.score.at),
 	);
-	let p = progress;
-	for (const { id, session, score } of inOrder) {
-		const counted = Object.values(p.items).some((i) =>
-			i.history.some((h) => h.ref === id && h.scoredAt === score.at),
+	const upToDate =
+		inOrder.every(({ id, score }) =>
+			results(progress).some((r) => r.ref === id && r.scoredAt === score.at),
+		) &&
+		results(progress).every(
+			(r) => !r.scoredAt || inOrder.some(({ id }) => id === r.ref),
 		);
-		if (counted) continue;
-		// An earlier score of the same session no longer holds.
-		p = withdraw(p, id);
+	if (upToDate) return progress;
+	// Each one depends on those before it, so all are counted again in order.
+	let p = results(progress)
+		.filter((r) => r.scoredAt)
+		.reduce((q, r) => withdraw(q, r.ref), progress);
+	for (const { id, session, score } of inOrder) {
 		// The day it was held. Scoring an old session today does not make it new.
 		const scoredOn = localDate(new Date(score.at));
 		const at =

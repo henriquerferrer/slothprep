@@ -13,6 +13,7 @@ export type PageMock = ReturnType<typeof forPage>;
 const getSetup = createServerFn({ method: "GET" }).handler(async () => {
 	const { workspace } = await import("./open.server");
 	const { mockRoom, confidentialNames } = await import("./mock.server");
+	const { localDay } = await import("@slothprep/core/dates");
 	return {
 		companies: workspace()
 			.companies()
@@ -25,7 +26,7 @@ const getSetup = createServerFn({ method: "GET" }).handler(async () => {
 				id,
 				company: setup.company,
 				round: setup.round,
-				startedAt,
+				startedOn: localDay(startedAt),
 			})),
 	};
 });
@@ -80,13 +81,18 @@ const getMock = createServerFn({ method: "GET" })
 export const answerMock = createServerFn({ method: "POST" })
 	.validator(
 		Id.extend({
+			/** Position of the question the page shows. */
+			turn: z.number().int().min(0),
 			text: z.string().max(50_000),
-			seconds: z.number().min(0).max(36_000),
+			// Any length: a page can stay open for days, or the clock can be set.
+			seconds: z.number(),
 		}),
 	)
 	.handler(async ({ data }) => {
 		const { mockRoom } = await import("./mock.server");
-		return forPage(mockRoom().answer(data.id, data.text, data.seconds));
+		return forPage(
+			mockRoom().answer(data.id, data.text, data.seconds, data.turn),
+		);
 	});
 
 /** The interviewer's next words as they come, then the interview as it is. */

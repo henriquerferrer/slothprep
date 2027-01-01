@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { countWords, measureAnswer, speakingSeconds } from "./measure";
 
 describe("countWords", () => {
+	it("leaves out words that only look like a filler or a pronoun", () => {
+		const m = measureAnswer(
+			"Do you know how? As you know, phase I was done, i.e. live. I knew, you know.",
+			{ seconds: 10 },
+		);
+		expect(m.fillers).toEqual({ "you know": 1 });
+		expect(m.i).toBe(1);
+	});
+
+	it("counts words of scripts with combining vowel signs", () => {
+		expect(countWords("यह मेरी टीम थी")).toBe(4);
+	});
+
 	it("counts words, not punctuation", () => {
 		expect(countWords("It's 0.5% — really, a well-known fact.")).toBe(6);
 		expect(countWords("  ")).toBe(0);

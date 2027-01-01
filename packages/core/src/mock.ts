@@ -42,6 +42,8 @@ export const MockSchema = z.object({
 export type Mock = z.infer<typeof MockSchema>;
 
 const MAX_FOLLOW_UPS = 2;
+/** A page left open over night is not an answer that took all night. */
+const MAX_ANSWER_SECONDS = 15 * 60;
 
 export const INTERVIEWER_SYSTEM = `You play the interviewer in a practice job interview. The person you talk to is the candidate.
 
@@ -106,15 +108,15 @@ function withoutTag(onText: (part: string) => void) {
 type Allowed =
 	"open" | "follow-up-or-next" | "next" | "follow-up-or-close" | "close";
 
-function allowed(mock: Mock, now: Date): Allowed {
+function allowed(mock: Mock): Allowed {
 	const { turns, setup } = mock;
 	if (turns.length === 0) return "open";
 	const asked = turns.filter((t) => t.kind === "question").length;
 	const lastQuestion = turns.findLastIndex((t) => t.kind === "question");
 	const mayFollow = turns.length - 1 - lastQuestion < MAX_FOLLOW_UPS;
-	const over =
-		now.getTime() - Date.parse(mock.startedAt) >= setup.minutes * 60_000;
-	if (over) return "close";
+	// Time spent answering, so an interview can be finished another day.
+	const used = turns.reduce((n, t) => n + (t.seconds ?? 0), 0);
+	if (used >= setup.minutes * 60) return "close";
 	if (asked >= setup.questions)
 		return mayFollow ? "follow-up-or-close" : "close";
 	return mayFollow ? "follow-up-or-next" : "next";
@@ -243,8 +245,24 @@ export function openMocks(
 		});
 	}
 
-	function answer(id: string, text: string, seconds: number): Mock {
+	/** `turn` is the position of the question the page shows. */
+	function answer(
+		id: string,
+		text: string,
+		seconds: number,
+		turn?: number,
+	): Mock {
 		const mock = need(id);
+		if (turn !== undefined) {
+			const meant = mock.turns[turn]?.answer;
+			// Sent again because the reply to the first time got lost.
+			if (meant && meant === text.trim()) return mock;
+			if (meant || turn !== mock.turns.length - 1) {
+				throw new Error(
+					"This question was answered in another tab, so this answer was not saved. Copy it if you want to keep it, then reload the page.",
+				);
+			}
+		}
 		const last = mock.turns.at(-1);
 		if (mock.finishedAt || !last || last.answer !== null) {
 			throw new Error("There is no open question to answer.");
@@ -257,7 +275,10 @@ export function openMocks(
 				{
 					...last,
 					answer: text.trim(),
-					seconds: Math.max(0, Math.round(seconds)),
+					seconds: Math.min(
+						MAX_ANSWER_SECONDS,
+						Math.max(0, Math.round(seconds)),
+					),
 				},
 			],
 		});
@@ -296,7 +317,7 @@ export function openMocks(
 		// Lets next() write down that someone is speaking first.
 		await null;
 		try {
-			const may = allowed(mock, clock());
+			const may = allowed(mock);
 			const live = chats.get(id)?.chat;
 			const chat = live?.open ? live : deps.chat();
 			const message =
@@ -310,15 +331,18 @@ export function openMocks(
 			if (may === "close" || reply.kind === "close") {
 				return finish(id, reply.kind === "close" ? reply.text : "");
 			}
+			// The plan decides what counts as a question, not the tag.
+			const kind =
+				may === "follow-up-or-close" ||
+				(may === "follow-up-or-next" && reply.kind === "follow-up")
+					? "follow-up"
+					: "question";
 			return put({
 				...now,
 				turns: [
 					...now.turns,
 					{
-						kind:
-							reply.kind === "follow-up" && mock.turns.length > 0
-								? "follow-up"
-								: "question",
+						kind,
 						question: reply.text,
 						competency: reply.competency,
 						answer: null,
