@@ -87,6 +87,20 @@ export function DrillRoom({
 		if (saving === "saved") away.current = false;
 	}, [saving]);
 
+	// The second half of a double click on "Stop here" can land on the button
+	// that ends the attempt, so that one works a moment later.
+	const [armed, setArmed] = useState(false);
+	useEffect(() => {
+		if (!stopping) return setArmed(false);
+		const timer = setTimeout(() => setArmed(true), 700);
+		return () => clearTimeout(timer);
+	}, [stopping]);
+	const stopButton = useRef<HTMLButtonElement>(null);
+	const keepGoing = () => {
+		setStopping(false);
+		stopButton.current?.focus();
+	};
+
 	// A new level starts at the top of its brief.
 	const brief = useRef<HTMLElement>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the level changes
@@ -181,10 +195,10 @@ export function DrillRoom({
 						<span className="ml-auto text-muted-foreground text-sm">
 							{SAVING[saving]}
 						</span>
-						{/* Stays where it is, so a double click opens and closes. */}
 						<Button
 							variant="plain"
 							aria-expanded={stopping}
+							ref={stopButton}
 							onClick={() => setStopping(!stopping)}
 						>
 							Stop here
@@ -196,13 +210,13 @@ export function DrillRoom({
 								You then see a solution, and cannot go on with this attempt.
 							</p>
 							<div className="flex flex-wrap gap-2">
-								<Button variant="quiet" onClick={() => setStopping(false)}>
+								<Button variant="quiet" onClick={keepGoing}>
 									Keep going
 								</Button>
 								<Button
 									variant="danger"
 									onClick={() => stop.mutate()}
-									disabled={stop.isPending || run.isPending}
+									disabled={!armed || stop.isPending || run.isPending}
 								>
 									End this attempt
 								</Button>

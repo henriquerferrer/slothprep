@@ -152,6 +152,25 @@ describe("runCases", () => {
 		}
 	});
 
+	it("keeps lines whole when threads print at once", async () => {
+		const [r] = await runCases(
+			workDir(`import threading
+def simulate(c):
+    def work(n):
+        for step in range(50):
+            print("worker", n, "step", step)
+    ts = [threading.Thread(target=work, args=(n,)) for n in range(4)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    return [a + b for _, a, b in c]
+`),
+			[add],
+		);
+		const lines = r?.printed?.trimEnd().split("\n") ?? [];
+		expect(lines).toHaveLength(200);
+		for (const l of lines) expect(l).toMatch(/^worker \d step \d+$/);
+	});
+
 	it("gives a timed case a second try, alone, when the computer was busy", async () => {
 		const slowOnce = `import os, time
 def simulate(c):

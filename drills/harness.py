@@ -72,6 +72,9 @@ def main():
     show_message = sys.argv[2] == "sample"
     # slothprep stops it at the limit; this is for when it no longer can.
     watch(float(sys.argv[3]) + 1)
+    # Whole lines at once, so they are there when this has to be stopped and
+    # threads do not write into each other's.
+    sys.stdout.reconfigure(line_buffering=True)
     commands = json.load(sys.stdin, object_hook=exact)
     sys.path.insert(0, work)
     sys.dont_write_bytecode = True

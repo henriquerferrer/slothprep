@@ -95,15 +95,7 @@ function runCase(
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			python,
-			// Unbuffered, so what was printed is there when it has to be stopped.
-			[
-				"-I",
-				"-u",
-				harness,
-				workDir,
-				c.sample ? "sample" : "hidden",
-				String(seconds),
-			],
+			["-I", harness, workDir, c.sample ? "sample" : "hidden", String(seconds)],
 			{
 				cwd: workDir,
 				// Its own process group, so children it starts can be stopped too.

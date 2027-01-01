@@ -260,7 +260,11 @@ export function openAttempts(
 		const attempt = need(id);
 		return attempt.finishedAt
 			? attempt
-			: put({ ...attempt, finishedAt: clock().toISOString() });
+			: put({
+					...attempt,
+					// Stopped days later, it still ended when it was last run.
+					finishedAt: goesOn(attempt) ? clock().toISOString() : leftAt(attempt),
+				});
 	}
 
 	return {

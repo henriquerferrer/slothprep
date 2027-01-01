@@ -107,6 +107,14 @@ describe("attempts", () => {
 		]);
 	});
 
+	it("does not move an old attempt to today when it is stopped late", async () => {
+		const a = store.start("kv-store");
+		later(5);
+		await store.run(a.id, { "solution.py": "x = 1\n" });
+		later(4 * 24 * 60);
+		expect(store.finish(a.id).finishedAt).toBe("2027-01-01T10:05:00.000Z");
+	});
+
 	it("leaves out an attempt that was opened and never run", () => {
 		store.finish(store.start("kv-store").id);
 		expect(store.ended()).toEqual([]);

@@ -104,6 +104,17 @@ describe("problemKey", () => {
 			2, 1, 1, 1,
 		]);
 	});
+
+	it("keeps one problem together when it is spelled a little differently", () => {
+		const p = ["Two Sum", "two-sum", "Two Sum.", "1. Two Sum"].reduce(
+			log,
+			emptyProgress(),
+		);
+		expect(Object.keys(p.items)).toEqual([
+			"problem:two-sum",
+			"problem:1-two-sum",
+		]);
+	});
 });
 
 describe("rateProblem", () => {

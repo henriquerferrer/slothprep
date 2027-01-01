@@ -412,6 +412,26 @@ test("the results can be read in a short window, and undo survives a tab switch"
 	await page.goto("/drills/bug-hunt");
 	await page.getByRole("button", { name: /Start the clock|Continue/ }).click();
 	await expect(page.getByRole("timer")).toBeVisible();
+	// Before the first run the editor fills the column, so the row with the
+	// button moves when the question opens. A double click still ends nothing.
+	const stop = page.getByRole("button", { name: "Stop here" });
+	for (const width of [1280, 1440, 1728, 1920]) {
+		await page.setViewportSize({ width, height: 1000 });
+		const at = await stop.boundingBox();
+		const [x, y] = [
+			(at?.x ?? 0) + (at?.width ?? 0) / 2,
+			(at?.y ?? 0) + (at?.height ?? 0) / 2,
+		];
+		await page.mouse.click(x, y);
+		await page.waitForTimeout(150);
+		await page.mouse.click(x, y);
+		await expect(page.getByRole("timer")).toBeVisible();
+		const on = page.getByRole("button", { name: "Keep going" });
+		if (!(await on.isVisible())) await stop.click();
+		await on.focus();
+		await page.keyboard.press("Enter");
+		await expect(stop).toBeFocused();
+	}
 	const title = page.getByRole("heading", { level: 1 });
 	for (const width of [320, 768, 800, 900, 1024, 1100, 1280]) {
 		await page.setViewportSize({ width, height: 800 });

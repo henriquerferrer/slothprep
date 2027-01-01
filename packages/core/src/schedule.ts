@@ -233,7 +233,12 @@ export function countAttempts(
 
 /** Where a problem is kept: with its own name, whatever the name is made of. */
 export function problemKey(p: Progress, title: string): string {
-	const plain = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+	// Signs like + and # tell names apart; dashes and full stops do not.
+	const plain = (t: string) =>
+		t
+			.toLowerCase()
+			.replace(/[\s\p{Pd}.,:;!?'’"“”()[\]/_]+/gu, " ")
+			.trim();
 	const base = `problem:${slugify(title) || "problem"}`;
 	let key = base;
 	for (let n = 2; ; n++) {
