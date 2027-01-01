@@ -215,9 +215,6 @@ function renderValue(field: Field, value: string | string[]): string {
 		.join(`${sep} `);
 }
 
-const sameStory = (a: Story, b: Story) =>
-	JSON.stringify({ ...a, line: 0 }) === JSON.stringify({ ...b, line: 0 });
-
 const commentOpenAfter = (text: string) =>
 	text.replace(/<!--[\s\S]*?-->/g, "").includes("<!--");
 
@@ -230,7 +227,6 @@ export function updateStory(
 	id: string,
 	patch: StoryPatch,
 ): string {
-	const before = parseStoryBank(text);
 	const block = scan(text).blocks.find((b) => b.id === id);
 	if (!block) throw new Error("There is no story with that id in the bank.");
 	const eol = text.includes("\r\n") ? "\r\n" : "\n";
@@ -250,6 +246,7 @@ export function updateStory(
 			);
 		}
 		const at = block.fields.get(field);
+		if (value === (at?.value ?? "")) continue;
 		const label = LABELS[field][0];
 		if (!at) {
 			if (value) added.push(`**${label}:** ${value}${eol}`);
@@ -270,7 +267,14 @@ export function updateStory(
 		lines[at.line] = `${m?.[1] ?? ""}**${m?.[2] ?? label}:** ${value}${ending}`;
 	}
 
-	let insertAt = block.end;
+	// New fields go under the story's last field and any text wrapped onto it.
+	let insertAt = Math.max(block.start, ...fieldLines(block)) + 1;
+	while (
+		insertAt < block.end &&
+		/^(?!\s*(?:---|\*\*\*|___)).*\S/.test(visible[insertAt] ?? "")
+	) {
+		insertAt++;
+	}
 	while (
 		insertAt < lines.length &&
 		commentOpenAfter(lines.slice(0, insertAt).join(""))
@@ -289,19 +293,16 @@ export function updateStory(
 
 	// Last line of defence for the user's file: read the result back and refuse
 	// it unless this story changed as asked and every other one is the same.
-	const after = parseStoryBank(next);
-	const intact =
-		after.problems.length === before.problems.length &&
-		after.stories.length === before.stories.length &&
-		after.stories.every((story, i) => {
-			const old = before.stories[i];
-			if (!old) return false;
-			return sameStory(
-				old.id === id ? { ...old, ...readBack(patch) } : old,
-				story,
-			);
-		});
-	if (!intact) {
+	const wanted = contentsOf(text);
+	const target = wanted.blocks.find((b) => b.id === id);
+	if (target) {
+		for (const [key, raw] of Object.entries(patch)) {
+			if (raw !== undefined) {
+				target.values[key as Field] = renderValue(key as Field, raw);
+			}
+		}
+	}
+	if (JSON.stringify(contentsOf(next)) !== JSON.stringify(wanted)) {
 		throw new Error(
 			"This edit would change other parts of your story bank, so it was not saved. Edit the file directly.",
 		);
@@ -309,16 +310,25 @@ export function updateStory(
 	return next;
 }
 
-/** The patched fields as they should read once written. */
-function readBack(patch: StoryPatch): Partial<Story> {
-	return Object.fromEntries(
-		Object.entries(patch).flatMap(([key, raw]) => {
-			if (raw === undefined) return [];
-			const field = key as Field;
-			const value = renderValue(field, raw);
-			return [[key, isListField(field) ? splitList(field, value) : value]];
-		}),
-	);
+const fieldLines = (b: Block) => [...b.fields.values()].map((f) => f.line);
+
+/** Everything a reader can see in the bank, without line numbers. */
+function contentsOf(text: string) {
+	const { blocks, rows } = scan(text);
+	return {
+		rows: rows.map((r) => r.title),
+		blocks: blocks.map((b) => ({
+			id: b.id,
+			theme: b.theme,
+			title: b.title,
+			values: Object.fromEntries(
+				(Object.keys(LABELS) as Field[]).map((f) => [
+					f,
+					b.fields.get(f)?.value ?? "",
+				]),
+			) as Record<Field, string>,
+		})),
+	};
 }
 
 export interface CoverageRow {

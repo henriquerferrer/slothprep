@@ -101,6 +101,40 @@ describe("sessions", () => {
 		expect(s.turns.map((t) => t.answer)).toEqual(["a", "a2"]);
 	});
 
+	it("keeps front matter keys that share a name with its own fields", () => {
+		const s = parseSession(
+			file("notes: offer by Friday\nturns: 3\n", "Went well.\n"),
+		);
+		expect(s.notes).toBe("offer by Friday\n\nturns: 3\n\nWent well.");
+	});
+
+	it("uses the heading as the question when there is no other", () => {
+		const s = parseSession(
+			file(
+				"",
+				"## Q1: Tell me about a conflict\n**Candidate:** a\n\n## Q2 - Scale\n**Interviewer:** q2\n**Candidate:** b\n",
+			),
+		);
+		expect(s.turns.map((t) => t.question)).toEqual([
+			"Tell me about a conflict",
+			"q2",
+		]);
+		expect(s.notes).toBe("Scale");
+	});
+
+	it("reads follow-ups under one heading as their own turns", () => {
+		const s = parseSession(
+			file(
+				"",
+				"## Q1\n**Interviewer:** q\n<!-- competency: conflict -->\n**Candidate:** a\n**Interviewer:** why?\n**Candidate:** because\n",
+			),
+		);
+		expect(s.turns).toEqual([
+			{ question: "q", competencies: ["conflict"], answer: "a" },
+			{ question: "why?", competencies: [], answer: "because" },
+		]);
+	});
+
 	it("accepts blank optional fields", () => {
 		const s = parseSession(file("role:\ninterviewer_role:\n", ""));
 		expect(s.role).toBe("");

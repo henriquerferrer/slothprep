@@ -63,6 +63,9 @@ const unescapeMarkers = (s: string) =>
 		)
 		.join("\n");
 
+const asText = (v: unknown) =>
+	typeof v === "string" ? v : stringify(v, { lineWidth: 0 }).trim();
+
 export class SessionFormatError extends Error {
 	override name = "SessionFormatError";
 }
@@ -92,6 +95,7 @@ export function parseSession(text: string): Session {
 	}
 
 	const turns: {
+		heading: string;
 		question: string[];
 		competencies: string[];
 		answer: string[];
@@ -99,13 +103,19 @@ export function parseSession(text: string): Session {
 	const notes: string[] = [];
 	let into = notes;
 	for (const line of lines.slice(close + 1)) {
-		if (/^## Q\d+\b/.test(line)) {
-			turns.push({ question: [], competencies: [], answer: [] });
+		const heading = /^## Q\d+\b[\s:.—–-]*(.*)$/.exec(line);
+		if (heading) {
+			turns.push({
+				heading: (heading[1] ?? "").trim(),
+				question: [],
+				competencies: [],
+				answer: [],
+			});
 			into = notes;
 			if (notes.at(-1)?.trim()) notes.push("");
 			continue;
 		}
-		const turn = turns.at(-1);
+		let turn = turns.at(-1);
 		if (!turn) {
 			notes.push(line);
 			continue;
@@ -113,6 +123,11 @@ export function parseSession(text: string): Session {
 		const speaker = /^\*\*(Interviewer|Candidate):\*\*[ \t]?(.*)$/.exec(line);
 		const tags = /^<!-- competency:\s*(.*?)\s*-->\s*$/.exec(line);
 		if (speaker) {
+			if (speaker[1] === "Interviewer" && turn.answer.length > 0) {
+				// A follow-up under the same heading.
+				turn = { heading: "", question: [], competencies: [], answer: [] };
+				turns.push(turn);
+			}
 			into = speaker[1] === "Interviewer" ? turn.question : turn.answer;
 			into.push(speaker[2] ?? "");
 		} else if (tags) {
@@ -125,9 +140,21 @@ export function parseSession(text: string): Session {
 		}
 	}
 	const join = (l: string[]) => unescapeMarkers(l.join("\n").trim());
+	for (const t of turns) {
+		if (!t.heading) continue;
+		if (join(t.question)) notes.push(t.heading);
+		else t.question = [t.heading];
+	}
+	// Keys of ours that a file already uses for something else become notes.
+	const { notes: ownNotes, turns: ownTurns, ...fields } = front.data;
+	const kept = [
+		ownNotes == null ? "" : asText(ownNotes),
+		ownTurns == null ? "" : `turns: ${asText(ownTurns)}`,
+		join(notes),
+	];
 	return SessionSchema.parse({
-		...front.data,
-		notes: join(notes),
+		...fields,
+		notes: kept.filter(Boolean).join("\n\n"),
 		turns: turns.map((t) => ({
 			question: join(t.question),
 			competencies: t.competencies,

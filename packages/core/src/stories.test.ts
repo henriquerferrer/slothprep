@@ -204,6 +204,29 @@ describe("updateStory never damages the rest of the bank", () => {
 		expect(next).toContain("<!-- verify\nthis -->");
 	});
 
+	it("repairs a story that has no Action line", () => {
+		const next = updateStory("### S\n**R (Result):** r\n", "s", {
+			action: "b",
+		});
+		expect(parseStoryBank(next).stories[0]).toMatchObject({
+			action: "b",
+			result: "r",
+		});
+	});
+
+	it("ignores fields whose value has not changed", () => {
+		const text = `### S\n${A} a\n**R (Result):** r <!-- check -->\n`;
+		const next = updateStory(text, "s", { action: "b", result: "r" });
+		expect(next).toBe(text.replace("a\n", "b\n"));
+	});
+
+	it("keeps new fields with their story, above a separator", () => {
+		const text = `### S\n${A} a\n\n---\n\n### B\n${A} b\n`;
+		expect(updateStory(text, "s", { firstLine: "Hi." })).toBe(
+			`### S\n${A} a\n**First line:** Hi.\n\n---\n\n### B\n${A} b\n`,
+		);
+	});
+
 	it("does not let a value close a stray comment", () => {
 		const text = `### C\n${A} c\n**R (Result):** r\n### A\n${A} a\nstray <!-- here\n### B\n${A} b\n`;
 		const next = updateStory(text, "c", { result: "5s --> 1s <!-- x" });
