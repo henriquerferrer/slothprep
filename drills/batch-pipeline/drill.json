@@ -1,0 +1,10 @@
+{
+	"title": "Batch pipeline",
+	"summary": "Clean records in batches, then a pool of workers, then failures, progress and resuming.",
+	"minutes": 60,
+	"levels": [
+		{ "title": "Batches", "minutes": 15 },
+		{ "title": "A pool of workers", "minutes": 20 },
+		{ "title": "Failures and resuming", "minutes": 25 }
+	]
+}

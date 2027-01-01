@@ -1,0 +1,10 @@
+{
+	"title": "Bug hunt: room bookings",
+	"summary": "Code you have never seen, and three reports from people who use it.",
+	"minutes": 60,
+	"levels": [
+		{ "title": "Refused for no reason", "minutes": 15 },
+		{ "title": "The invoice is wrong", "minutes": 20 },
+		{ "title": "Yesterday's schedule", "minutes": 25 }
+	]
+}
