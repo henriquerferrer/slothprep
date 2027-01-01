@@ -102,6 +102,21 @@ describe("saveStoryEdit", () => {
 		expect(ws.write).not.toHaveBeenCalled();
 	});
 
+	it("refuses a story that only shares a line with the one that is gone", () => {
+		const four = (title: string, s: string, rest: string) =>
+			`### ${title}\n**S (Situation):** ${s}\n**A (Action):** ${rest}\n**R (Result):** ${rest}\n`;
+		const from = openedIn(four("Outage", "same", "x"), "outage");
+		for (const other of [
+			four("Outage", "same", "y"),
+			four("Vendor", "same", "x"),
+		]) {
+			const ws = bank(other);
+			expect(() =>
+				saveStoryEdit(ws, { id: "outage", ...from, patch: { action: "b" } }),
+			).toThrow(/no longer in your story bank/);
+		}
+	});
+
 	it("finds a changed story whose id went to a similar title", () => {
 		const from = openedIn(story("Ship it", "a", "r1"), "ship-it");
 		const ws = bank(

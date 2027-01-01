@@ -1,0 +1,130 @@
+UI audit of merged main (f1-audit): 16 findings, 1 high, 8 medium, 7 low. I reproduced every one in a production build with Playwright, using temp copies of the fictional fixture. Some needed states I added to those copies; the steps say which. All seven servers are stopped, and my scripts and `.output` are deleted. I found no changed files outside `node_modules`, by modification time; git is blocked for me in that worktree, so I could not run `git status`.
+
+## What each lens covered
+- **Contract:** every route against `docs/ui/surface-contract.md`, plus a grep for raw colours in components and routes (none). Findings 11-13.
+- **States:** empty workspace, unset/missing/invalid folder, unreadable story bank and interviews file, broken and free-form sessions, no prep, 10 and 25 stories, 60+ sessions, long text, requests failing in the browser. Findings 1-5, 14.
+- **Accessibility:** axe on all routes in light and dark, keyboard navigation, focus after navigating, saving and the unsaved-edits prompt, skip link, and a 640x400 viewport (equal to 200% zoom of 1280x800). The unmodified fixture has no axe violations. Findings 6-8.
+- **Responsive:** 320, 390, 768 and 1440 wide in light, 390 and 1440 in dark; `/stories` also at 1024 and 1280. No control under 44px. Findings 9, 10, 15.
+- **Flow:** see what is next, find gaps, edit a story (including the back button and discarding edits), read prep, read a session. Editing, saving, blocked back and "Try again" after fixing a file all work. Finding 16; findings 1-4 also break flows.
+
+Paths are relative to the repository.
+
+## Findings
+
+**1. States/flow, high: a booked interview without an ISO date vanishes, and Today says none is booked.**
+- Where: `apps/web/src/server/workspace.ts:21` (`i.open && i.at`); `apps/web/src/routes/companies/$slug.tsx` never renders `interviews`.
+- Steps: make the only row in `data/active-interviews.md` have Date/Time `Thursday 14:00` and status `scheduled`. Open `/`, then that company's page.
+- Observed: the heading is "No interview is booked". The company page shows no interview either. Dated interviews are also missing from company pages (Northwind's shows no 2099 date).
+- Expected: the interview appears with its original text.
+- Fix: list open, undated interviews on Today using `when`, and show a company's interviews on its page.
+
+**2. States/flow, medium: Today offers "Open X prep" when there is no prep.**
+- Where: `apps/web/src/routes/index.tsx:43-53`.
+- Steps: make the next interview one without a prep file (Tern & Vale, dated today). Open `/` and click the main button.
+- Observed: "Open Tern & Vale prep" leads to "There is no prep file for this role". The header has no "No prep file" tag, though later rows do.
+- Expected: the nearest interview shows that prep is missing.
+- Fix: use `next.hasPrep` for the tag and the button text.
+
+**3. States/flow, medium: a session written as free text opens as a blank page.**
+- Where: `apps/web/src/server/workspace.ts:187-198` omits `notes`, which the parser keeps; `apps/web/src/routes/history/$id.tsx:30` renders only turns.
+- Steps: add a session file with valid front matter and a paragraph but no `## Q1`. Open it from History.
+- Observed: only the title, date and tag; the text is not shown. By the same code, notes above Q1 in a normal session are dropped (read in code, not run).
+- Fix: return and render `notes`, and add an `Empty` when there are no turns or notes.
+
+**4. States/flow, medium: company prep silently drops code blocks and intro text.**
+- Where: `packages/core/src/prep.ts:63,125-128` builds section bodies from `contentLines`, which blanks fenced code; `intro` is used only for its fields.
+- Steps: (a) in a prep file, add `## Technical notes` containing text, a fenced code block, then text, and open that fold. (b) Use a prep file with a paragraph before its first `##`.
+- Observed: (a) "Know this loop:" is followed directly by "After the loop."; (b) the paragraph appears nowhere.
+- Expected: unrecognised content stays readable, as the comment in `prep.ts` says.
+- Fix: find headings with the blanked lines but take bodies from the original lines, and show leftover intro text as a section.
+
+**5. States, medium: one unreadable file takes down pages that barely need it.**
+- Where: `apps/web/src/server/workspace.ts:38` and `:130`; `packages/core/src/workspace.ts:260-265`.
+- Steps: save `story-bank.md` in a non-UTF-8 encoding and open `/` and a company page. Separately, do the same to `data/active-interviews.md` and open `/` and `/companies`.
+- Observed: each of those pages is a full "This page could not be loaded" with status 500. The message itself is good.
+- Expected: interviews, sessions and prep still show, with the bad file listed under "Files slothprep could not read".
+- Fix: catch these reads and add them to `problems()`.
+
+**6. Accessibility, medium: code blocks are unreadable in light mode and quotes in dark mode.**
+- Where: `apps/web/src/components/markdown.tsx:8`.
+- Steps: open a general note containing a fenced code block and a `>` quote, in each theme.
+- Observed: axe measures 1.07:1 for code in light and 1.03:1 for the quote in dark. Both are effectively invisible in screenshots.
+- Cause: `prose-code:text-foreground` also recolours code inside `pre`, which keeps the typography plugin's dark background. Quote colour is never set.
+- Fix: map the `--tw-prose-*` variables (pre background and code, quotes, bullets, counters) to the app's tokens. Add such a note to the fixture so axe covers it.
+
+**7. Accessibility, medium: page changes and saves are silent, and focus is lost.**
+- Where: `apps/web/src/routes/__root.tsx:36`; `apps/web/src/routes/stories/$id.tsx:161-165,280`.
+- Steps: using only the keyboard, open a story, choose Edit story, then Save story. Separately, trigger the unsaved-edits prompt and choose Keep editing.
+- Observed: focus is on `body` after each of these. Every page's title is "slothprep", and nothing on the page announces the change or the save.
+- Fix: set a title per route, move focus to the `h1` after navigation, announce "Story saved", and return focus to the form after Keep editing.
+
+**8. Accessibility, medium: the bottom tabs cover the focused control.**
+- Where: `apps/web/src/components/app-shell.tsx:50-53`.
+- Steps: at 640x400, open `/stories/saying-no-to-the-rewrite?edit=true` and press Tab through the form.
+- Observed: Anchors, Save story and Cancel take focus entirely behind the bar. It also happens on `/`, `/stories` and the company page at 640x400, and on some controls at 390x664.
+- Fix: add bottom `scroll-padding` on `html` below `md`, equal to the bar height plus the safe area.
+
+**9. Responsive, medium: `/stories` scrolls sideways with a normal number of stories.**
+- Where: `apps/web/src/routes/stories/index.tsx:79-84,122`; `apps/web/src/components/app-shell.tsx:14,44`.
+- Steps: open `/stories` at 320 with the unmodified fixture, or with 4 or more ordinary stories at 390 or 768.
+- Observed page widths:
+
+| Stories | Viewport | Page width |
+|---|---|---|
+| 3 (fixture) | 320 | 359 |
+| 4 | 390 | 471 |
+| 6 | 1024 | 1067 |
+| 10 | 390 | 1143 |
+| 10 | 1280 | 1399 |
+
+- At 390 you can scroll to an entirely blank screen.
+- Cause: the `sr-only` "Covered" spans escape the scroll box because it is not positioned, and `main` in the `1fr` column cannot shrink.
+- Fix: `relative` on the coverage region and `min-w-0` on `main`. With both injected, the page fitted at 390, 768, 1024 and 1280.
+
+**10. Responsive, medium: long text pushes pages sideways.**
+- Where: `apps/web/src/components/ui.tsx:98` (`Tag` is `whitespace-nowrap`); `apps/web/src/routes/__root.tsx:82,89`.
+- Steps: (a) at 390, open a company whose question source is `inferred from JD: "owns incidents end to end, including follow-up"`. (b) Point `CAREER_OPS_DIR` at a missing folder with a path of about 75 characters, at 390.
+- Observed: (a) page width 432; (b) 418. Very long unbroken words in titles and names overflow too.
+- Fix: let source tags wrap and set `overflow-wrap: anywhere` on `main`. Allowing wrapping brought (a) back to 390.
+
+**11. Contract, low: some failures do not say how to fix them.**
+- Where: `apps/web/src/components/load-error.tsx:12`; `apps/web/src/routes/stories/$id.tsx:265`; `apps/web/src/routes/__root.tsx:87-92`; the unreadable-file lists in `routes/index.tsx:128` and `routes/history/index.tsx:61`.
+- Steps: block the app's server requests in the browser (I aborted them, as if the server had stopped), then save a story or open History. Also point `CAREER_OPS_DIR` at a folder that is not career-ops.
+- Observed: the whole message is "Failed to fetch"; "it has no AGENTS.md and no modes." with no next step; "The file has no front matter." with no next step.
+- Fix: turn network failures into "slothprep is not running. Start it again, then try again.", and add a next step to the others.
+
+**12. Contract, low: a rejected application has a green tag.**
+- Where: `apps/web/src/routes/companies/$slug.tsx:37`; `apps/web/src/routes/companies/index.tsx:47`.
+- Steps: add a prep file for Tern & Vale (Rejected in the fixture tracker) and open its page.
+- Observed: "Rejected" in lichen, which the contract reserves for done.
+- Fix: choose the tone from the status.
+
+**13. Contract, low: Today mangles round names and punctuation.**
+- Where: `apps/web/src/routes/index.tsx:30,37,67`.
+- Steps: book a round called "HR screen" with a note that ends in a full stop.
+- Observed: "Tern & Vale, hr screen" and "They will email the link..".
+- Fix: keep the round as written, and add a full stop only when one is missing.
+
+**14. States, low: round details leak into Process.**
+- Where: `packages/core/src/prep.ts:120-122`.
+- Steps: use a prep file where `### Round 1` directly follows `## Process Overview`, with no `##` heading between.
+- Observed: Process also lists "Duration: 30 min" and an empty "Reported questions".
+- Fix: stop reading Process fields at the first `###`.
+
+**15. Responsive/flow, low: the coverage grid loses its row names when scrolled.**
+- Where: `apps/web/src/routes/stories/index.tsx:88,105`.
+- Steps: with 10 stories at 390 or 1280, scroll the grid right.
+- Observed: ticks with no competency names beside them. Gap tags stay in the first column, so gaps can still be found.
+- Fix: make the first column sticky with a page background.
+
+**16. Flow, low: relative links in notes open a "does not exist" page.**
+- Where: `apps/web/src/components/markdown.tsx:12-16`.
+- Steps: in a note, click a link such as `../reports/001-northwind-robotics-2026-12-01.md`.
+- Observed: a new tab at `/reports/001-...md` saying "This page does not exist".
+- Fix: map known files to app routes, and show other relative links as plain text.
+
+## Why the e2e suite misses some of these
+- **Finding 9:** the overflow check runs only at Pixel 7 and desktop widths with three stories.
+- **Finding 6:** no fixture note has a code block or quote, and axe runs only in light mode.
+
+A 320 viewport, a larger story bank, such a note and a dark-mode run would catch both.

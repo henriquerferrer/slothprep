@@ -56,20 +56,22 @@ export function saveStoryEdit(
 		});
 		return { saved: true, id: same.id };
 	}
-	// The same title is not enough: it can be another story by now.
-	const changed = stories.filter((s) =>
-		TEXTS.some((f) => s[f] && s[f] === edit.opened[f]),
+	// Only offer to go on when it is clearly the same story: one with its title,
+	// and at least half of its text as it was.
+	const texts = TEXTS.filter((f) => edit.opened[f]);
+	const titled = stories.filter((s) => s.title === edit.opened.title);
+	const [found, second] = titled.filter(
+		(s) =>
+			texts.filter((f) => s[f] === edit.opened[f]).length * 2 >= texts.length,
 	);
-	const titled = changed.filter((s) => s.title === edit.opened.title);
-	const [found, second] = titled.length > 0 ? titled : changed;
 	if (!found) {
 		throw new Error(
-			"This story is no longer in your story bank, or none of its text is the same. Copy what you need from here before you leave.",
+			"This story is no longer in your story bank, or it was rewritten. Copy what you need from here before you leave.",
 		);
 	}
 	if (second) {
 		throw new Error(
-			"There is more than one story with this title or text now, so slothprep cannot tell which one you were editing. Copy what you need from here, then open the right one.",
+			"There is more than one story with this title now, so slothprep cannot tell which one you were editing. Copy what you need from here, then open the right one.",
 		);
 	}
 	return { saved: false, story: found, version: versionOf(found) };

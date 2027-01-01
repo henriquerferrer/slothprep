@@ -82,7 +82,7 @@ test("code, quotes and links in a note work in both colour schemes", async ({
 }) => {
 	writeFileSync(
 		at("interview-prep/loops.md"),
-		"# Loops\n\n> Say the invariant first.\n\n```py\nwhile lo < hi: mid = (lo + hi) // 2  # a line that is long enough to need scrolling sideways on any phone\n```\n\n[Stories](story-bank.md), [plan](study-plan.md), [CV](../cv.md), [site](https://example.com), [bank](question-bank.md), [odd](caf%E9.md)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+		"# Loops\n\n> Say the invariant first.\n\n```py\nwhile lo < hi: mid = (lo + hi) // 2  # a line that is long enough to need scrolling sideways on any phone\n```\n\n[Stories](story-bank.md), [plan](study-plan.md), [CV](../cv.md), [site](https://example.com), [bank](question-bank.md), [odd](caf%E9.md), [rules](sessions/README.md)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
 	);
 	for (const colorScheme of ["light", "dark"] as const) {
 		await page.emulateMedia({ colorScheme });
@@ -95,6 +95,7 @@ test("code, quotes and links in a note work in both colour schemes", async ({
 	}
 	await expect(page.getByRole("link", { name: "CV" })).toHaveCount(0);
 	await expect(page.getByRole("link", { name: "bank" })).toHaveCount(0);
+	await expect(page.getByRole("link", { name: "rules" })).toHaveCount(0);
 	await expect(page.getByRole("link", { name: "site" })).toHaveAttribute(
 		"target",
 		"_blank",

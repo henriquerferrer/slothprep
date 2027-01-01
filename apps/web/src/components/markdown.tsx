@@ -13,10 +13,9 @@ function pageFor(href: string, folder: string) {
 	}
 	const [, sessions, id] =
 		/^\/interview-prep\/(sessions\/)?([^/]+)\.md$/.exec(path) ?? [];
-	if (!id) return null;
+	if (!id || (NOT_PREP.has(id) && id !== "story-bank")) return null;
 	if (sessions) return { to: "/history/$id", params: { id } } as const;
 	if (id === "story-bank") return { to: "/stories" } as const;
-	if (NOT_PREP.has(id)) return null;
 	return { to: "/notes/$id", params: { id } } as const;
 }
 

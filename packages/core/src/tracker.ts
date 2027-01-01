@@ -54,15 +54,18 @@ function momentOf(when: string): string | null {
 	const day = /\d{4}-\d{2}-\d{2}/.exec(when);
 	if (!day || Number.isNaN(Date.parse(day[0]))) return null;
 	const time =
-		/^(?:T|[\s,]+(?:at\s+)?)(\d{1,2})(?::(\d{2}))?(?:\s*([ap])\.?m\b)?/i.exec(
+		/^(?:T|[\s,]+(?:at\s+)?)(\d{1,2})(?::(\d{2}))?(?::\d{2})?(?:\s*([ap])\.?m\b)?(.*)/is.exec(
 			when.slice(day.index + day[0].length),
 		);
 	if (!time || (!time[2] && !time[3])) return day[0];
-	const half = time[3]?.toLowerCase();
+	const [, hours, minutes = "00", half, rest = ""] = time;
+	// "3:00-4:00 PM" does not say whether the first time is in the morning.
+	if (!half && /^\s*(?:[-–—]|to\b).*\d\s*[ap]\.?m\b/i.test(rest)) return day[0];
+	if (half && !/^(?:0?[1-9]|1[0-2])$/.test(hours ?? "")) return day[0];
 	const hour = half
-		? (Number(time[1]) % 12) + (half === "p" ? 12 : 0)
-		: Number(time[1]);
-	const at = `${day[0]}T${String(hour).padStart(2, "0")}:${time[2] ?? "00"}`;
+		? (Number(hours) % 12) + (half.toLowerCase() === "p" ? 12 : 0)
+		: Number(hours);
+	const at = `${day[0]}T${String(hour).padStart(2, "0")}:${minutes}`;
 	return Number.isNaN(Date.parse(at)) ? day[0] : at;
 }
 
