@@ -1,0 +1,22 @@
+## B. UI
+
+### B1. The re-drill forgets the company
+- Severity: medium. Lens: flow
+- apps/web/src/components/score/scorecard.tsx:190
+- Steps: finish a Northwind Robotics mock, press "Practise it now".
+- Observed: Company is "None, general practice". The re-drill has no role or prep, is graded without them, and is filed under Practice, not the company.
+- Expected: the company stays selected, as from a plan question.
+
+### B2. Two disclosures look like plain headings
+- Severity: low. Lens: contract
+- apps/web/src/components/mock/room.tsx:237, rehearse/result.tsx:84
+- Steps: answer one question, or check a telling.
+- Observed: "What was said so far" and "What you said" have no arrow, because `flex` removes the marker. Nothing shows that they open; the plan and source files have a chevron.
+- Expected: the same chevron.
+
+### B3. A tab whose interview was ended elsewhere is a dead end
+- Severity: low. Lens: states
+- packages/core/src/mock.ts:272
+- Steps: open a mock in two tabs, end it in one, send an answer in the other.
+- Observed: "There is no open question to answer." with no next step. Reloading goes to the session, and the typed answer is not in it.
+- Expected: say that it ended in another tab, suggest copying the answer, and link to the session.

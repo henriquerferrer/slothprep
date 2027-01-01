@@ -1,0 +1,64 @@
+## A. Code
+
+### A1. Rehearsal tells the user to make a claim they took back
+- Severity: high. Lens: correctness
+- packages/core/src/rehearse.ts:62, 71, 88 (the prompt at 106 never gets the claims)
+- Steps: give a story the result "I cut hosting costs by 40%" and put that claim in retracted-claims.md. Rehearse it from memory without the claim. Done with the stub and with real Claude.
+- Observed: real Claude's advice was "say that you cut hosting costs by 40%". "Left out" and "Numbers you did not say" list it too, and avoiding it lowers the rating from easy to good. Saying it gives "You made a claim you took back".
+- Expected: `next`, `missing` and the missing numbers are checked against retracted and do-not-claim text, as plans are (F3.3 acceptance).
+
+### A2. Two one-question re-drills make the user "ready"
+- Severity: medium. Lens: correctness
+- packages/core/src/score.ts:382, readiness.ts:87
+- Steps: practise one question, end, press "Practise it now", answer that one question. The grader returns hire with low confidence both times.
+- Observed: Today shows "A hire in each of your last two mock interviews: Yes". By the same path, a failed re-drill replaces a full mock in the last two.
+- Expected: single-question re-drills, and probably low-confidence hires, do not count as mock interviews.
+
+### A3. The voice briefing keeps phone numbers and the address
+- Severity: medium. Lens: authz (privacy)
+- packages/core/src/briefing.ts:34
+- Steps: use a CV with a `## Contact` section holding "912 345 678", "020 7946 0958", "06 12 34 56 78" and "12 Mill Lane, Porto". Open the briefing page.
+- Observed: all four are in the text to paste into another company's app; only the email is gone. The page says contact details are taken out. Header lines are filtered only above the first `##`.
+- Expected: a contact section is dropped, and common national phone formats are recognised.
+
+### A4. Imported transcripts never warn about confidential names
+- Severity: medium. Lens: correctness
+- packages/core/src/score.ts:232, scorecard.tsx:236
+- Steps: list "Blue Heron" as a name. Import "Candidate: I ran the delivery for Blue Heron…".
+- Observed: no warning on the scorecard. Names are part of the delivery measures, which are null for imports, so the grader is not told either. This is the voice-app route, where it matters most.
+- Expected: names are checked in every answer; only delivery counts are skipped.
+
+### A5. A retracted claim with its reason on the same line protects nothing
+- Severity: medium. Lens: data-integrity
+- packages/core/src/claims.ts:17
+- Steps: write `- Cut hosting costs by 40% — finance measured 12%` (also with the reason in brackets, or after "Reason:"). Check "You cut hosting costs by 40%."
+- Observed: the reason becomes part of the claim, so the line is not matched, and nothing says so. It is matched without the reason. Checked at function level.
+- Expected: the reason is cut off, or the entry is reported as unreadable. Quoted and bold entries work.
+
+### A6. "Questions it must ask" are dropped silently
+- Severity: low. Lens: correctness
+- packages/core/src/mock.ts:124, 131
+- Steps: set Questions to 2, list four questions, start.
+- Observed: it starts as "Question 1 of 2" with no notice. By the code, questions three and four can never be asked.
+- Expected: raise the number, or say so on the form.
+
+### A7. Breakages that no core test notices
+- Severity: medium. Lens: test-integrity
+- I made 23 breakages and ran the core tests on each. These survived and could hurt a user. I did not run e2e; in the specs I read I saw no check for them.
+  - rehearse.ts:72: ignoring retracted-claims.md, so the warning disappears
+  - rehearse.ts:82: facts told differently no longer lower the rating
+  - plan.ts:97: ignoring every story's "Do not claim"
+  - mock.ts, `answer`: accepting an answer after the interview has ended, which is then never saved to the session
+  - score.ts:288: showing a quote from another answer beside this one
+  - score.ts:368: an old session scored today is scheduled as if held today
+  - score.ts, `countScores`: withdrawing results of sessions that cannot be read now
+- Expected: one test each.
+
+## What held up
+
+- **Correctness:** question order, follow-up limits and quote checks. A real interviewer call worked.
+- **Authz:** cross-site POSTs, foreign hosts and GET calls to a write function were refused. By reading, ids and slugs are matched against known entries or a strict pattern. Claude is started without tools, settings or servers.
+- **Data-integrity:** 20,000 random sessions with marker-like text survived writing and reading. Writes in career-ops stayed inside interview-prep/.
+- **Concurrency:** a server restart mid-interview and mid-scoring, an answer resent after the restart, and conflicting answers from two tabs. I did not wait out the timeouts of a hanging Claude.
+- **Api-contract:** scores, plans, progress and reviews read back in the app; transcripts up to 500,000 characters parse in milliseconds. By reading only: older files.
+- **UI:** no sideways scrolling at 320, 390, 820 or 1280 and no axe violations on the F3 pages checked (axe at 1280 or 320 only). Fail, garbage and signed-out gave clear messages for scoring, plans and rehearsal. The next question stays in view with focus in the answer box.
