@@ -189,6 +189,13 @@ function SetupPage() {
 							? "Names you must not say"
 							: `${data.names} name${data.names === 1 ? "" : "s"} you must not say`}
 					</Link>
+					<Link
+						to="/mock/briefing"
+						search={{ company }}
+						className={buttonClass({ variant: "plain" })}
+					>
+						Use a voice app instead
+					</Link>
 				</div>
 			</form>
 		</>

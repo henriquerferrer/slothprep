@@ -9,6 +9,7 @@ import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
 import { buttonClass, ErrorNote, PageHeader, Section } from "#/components/ui";
 import { runQuery } from "#/server/drills";
+import { CodeReview } from "./code-review";
 
 /** A finished attempt: time per level, the code at every run, one solution. */
 export function DrillReview({
@@ -89,6 +90,7 @@ export function DrillReview({
 					</div>
 				)}
 			</Section>
+			<CodeReview id={attempt.id} />
 			<Section
 				title="Code"
 				aside={`${attempt.runs.length} test run${attempt.runs.length === 1 ? "" : "s"}`}

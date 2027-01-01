@@ -15,6 +15,7 @@ const ROUTES = [
 	"/practice",
 	"/mock",
 	"/mock/names",
+	"/mock/briefing?company=northwind-robotics-senior-platform-engineer",
 	"/rehearse",
 	"/rehearse?story=the-queue-that-ate-tuesday&mode=recall&n=3",
 	"/drills",

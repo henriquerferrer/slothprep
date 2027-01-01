@@ -331,8 +331,9 @@ const results = (p: Progress) =>
 	Object.values(p.items).flatMap((i) => i.history);
 
 /**
- * Makes the schedule follow from these scores and no others, each once. The weakest dimension comes back as a
- * new question; one that already does moves on with every later session.
+ * Makes the schedule follow from these scores and no others, each once. The
+ * weakest dimension comes back as a new question; one that already does moves
+ * on with every later session.
  */
 export function countScores(
 	progress: Progress,

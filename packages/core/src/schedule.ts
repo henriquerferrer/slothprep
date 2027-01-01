@@ -52,6 +52,8 @@ const ResultSchema = z.looseObject({
 	levels: z
 		.array(z.object({ seconds: z.number(), limit: z.number() }))
 		.optional(),
+	/** Drills: the written review found something missing. */
+	poor: z.boolean().optional(),
 	/** Problems: who solved it. */
 	solved: z.enum(["alone", "hint", "no"]).optional(),
 	difficulty: z.enum(["easy", "medium", "hard"]).optional(),
@@ -209,22 +211,26 @@ export function countAttempts(
 		title: string;
 		levels: readonly { minutes: number }[];
 	}[],
+	/** Whether the written review of an attempt found something missing. */
+	isPoor: (attemptId: string) => boolean = () => false,
 ): Progress {
 	return ended.reduce((p, a) => {
 		const drill = drills.find((d) => d.id === a.drillId);
 		if (!drill) return p;
 		const key = `drill:${drill.id}`;
 		const old = p.items[key]?.history.find((h) => h.ref === a.id);
-		if (old?.at === a.finishedAt) return p;
+		const poor = isPoor(a.id);
+		if (old?.at === a.finishedAt && (old.poor ?? false) === poor) return p;
 		const result = attemptResult(a, drill.levels);
 		return record(
-			// Counted as left behind, and then it went on in a tab still open.
+			// It went on in a tab still open, or has been reviewed since.
 			old ? withdraw(p, a.id) : p,
 			{ key, kind: "drill", title: drill.title },
 			{
 				ref: a.id,
 				at: a.finishedAt,
-				rating: rateDrill(result),
+				rating: rateDrill(result, { poor }),
+				...(poor && { poor }),
 				seconds: result.seconds,
 				limit: result.limit,
 				levels: result.levels,

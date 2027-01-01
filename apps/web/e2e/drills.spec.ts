@@ -83,6 +83,19 @@ test("a draft is still there after a reload, and stopping shows the review", asy
 	await expect(
 		page.getByRole("status").filter({ hasText: "The attempt is over" }),
 	).toHaveCount(1);
+	await page.getByRole("button", { name: "Review my code" }).click();
+	const review = page.getByRole("region", { name: "Review", exact: true });
+	await expect(review).toContainText("About this: Ready for the next level.");
+	await expect(review).toContainText("solution.py, line 1");
+	await expect(review).toContainText("# my draft");
+	await expect(review).toContainText("before the first loop");
+	await expect(review).not.toContainText("9000");
+	await page.reload();
+	await expect(review).toContainText("# my draft");
+	await expect(
+		page.getByRole("button", { name: "Review it again" }),
+	).toBeVisible();
+
 	await page.getByRole("tab", { name: "One good solution" }).click();
 	await expect(page.getByRole("tabpanel")).toContainText("class Cache");
 	const a11y = await new AxeBuilder({ page }).analyze();

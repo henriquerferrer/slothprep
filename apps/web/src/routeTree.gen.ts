@@ -22,6 +22,7 @@ import { Route as HistoryIndexRouteImport } from './routes/history/index'
 import { Route as HistoryIdRouteImport } from './routes/history/$id'
 import { Route as MockIndexRouteImport } from './routes/mock/index'
 import { Route as MockIdRouteImport } from './routes/mock/$id'
+import { Route as MockBriefingRouteImport } from './routes/mock/briefing'
 import { Route as MockNamesRouteImport } from './routes/mock/names'
 import { Route as NotesIdRouteImport } from './routes/notes/$id'
 import { Route as StoriesIndexRouteImport } from './routes/stories/index'
@@ -93,6 +94,11 @@ const MockIdRoute = MockIdRouteImport.update({
   path: '/mock/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MockBriefingRoute = MockBriefingRouteImport.update({
+  id: '/mock/briefing',
+  path: '/mock/briefing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MockNamesRoute = MockNamesRouteImport.update({
   id: '/mock/names',
   path: '/mock/names',
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/drills/problems': typeof DrillsProblemsRoute
   '/history/$id': typeof HistoryIdRoute
   '/mock/$id': typeof MockIdRoute
+  '/mock/briefing': typeof MockBriefingRoute
   '/mock/names': typeof MockNamesRoute
   '/notes/$id': typeof NotesIdRoute
   '/stories/$id': typeof StoriesIdRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/drills/problems': typeof DrillsProblemsRoute
   '/history/$id': typeof HistoryIdRoute
   '/mock/$id': typeof MockIdRoute
+  '/mock/briefing': typeof MockBriefingRoute
   '/mock/names': typeof MockNamesRoute
   '/notes/$id': typeof NotesIdRoute
   '/stories/$id': typeof StoriesIdRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/drills/problems': typeof DrillsProblemsRoute
   '/history/$id': typeof HistoryIdRoute
   '/mock/$id': typeof MockIdRoute
+  '/mock/briefing': typeof MockBriefingRoute
   '/mock/names': typeof MockNamesRoute
   '/notes/$id': typeof NotesIdRoute
   '/stories/$id': typeof StoriesIdRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/drills/problems'
     | '/history/$id'
     | '/mock/$id'
+    | '/mock/briefing'
     | '/mock/names'
     | '/notes/$id'
     | '/stories/$id'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/drills/problems'
     | '/history/$id'
     | '/mock/$id'
+    | '/mock/briefing'
     | '/mock/names'
     | '/notes/$id'
     | '/stories/$id'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/drills/problems'
     | '/history/$id'
     | '/mock/$id'
+    | '/mock/briefing'
     | '/mock/names'
     | '/notes/$id'
     | '/stories/$id'
@@ -253,6 +265,7 @@ export interface RootRouteChildren {
   DrillsProblemsRoute: typeof DrillsProblemsRoute
   HistoryIdRoute: typeof HistoryIdRoute
   MockIdRoute: typeof MockIdRoute
+  MockBriefingRoute: typeof MockBriefingRoute
   MockNamesRoute: typeof MockNamesRoute
   NotesIdRoute: typeof NotesIdRoute
   StoriesIdRoute: typeof StoriesIdRoute
@@ -357,6 +370,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MockIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mock/briefing': {
+      id: '/mock/briefing'
+      path: '/mock/briefing'
+      fullPath: '/mock/briefing'
+      preLoaderRoute: typeof MockBriefingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/mock/names': {
       id: '/mock/names'
       path: '/mock/names'
@@ -405,6 +425,7 @@ const rootRouteChildren: RootRouteChildren = {
   DrillsProblemsRoute: DrillsProblemsRoute,
   HistoryIdRoute: HistoryIdRoute,
   MockIdRoute: MockIdRoute,
+  MockBriefingRoute: MockBriefingRoute,
   MockNamesRoute: MockNamesRoute,
   NotesIdRoute: NotesIdRoute,
   StoriesIdRoute: StoriesIdRoute,

@@ -45,6 +45,11 @@ make a claim from `retracted-claims.md` are left out. Rehearse tells a story bac
 to you: from memory, in one minute, for another question, against a sceptic, or
 from a cold question.
 
+When a drill is over you can ask for a review of your code. It points at your
+lines and never writes code. To practise out loud with the voice mode of another
+app, copy a briefing from "Use a voice app instead" and import the transcript
+afterwards. What you paste there goes to whoever runs that app.
+
 After changing the rubric, the prompt or the model, run `just evals`: it scores
 fictional interviews whose result is known.
 

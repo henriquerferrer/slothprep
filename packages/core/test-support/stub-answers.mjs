@@ -7,6 +7,8 @@ export default function answers(title, input) {
 			return grade(JSON.parse(input));
 		case "PlanDraft":
 			return plan(JSON.parse(input));
+		case "CodeGrade":
+			return codeGrade(JSON.parse(input));
 		case "Verdict":
 			return verdict(JSON.parse(input));
 		case "Challenge":
@@ -93,5 +95,22 @@ function verdict({ said }) {
 		missing: full ? [] : ["What you did", "The result"],
 		changed: [{ said: "nobody said this at all", story: "Something else" }],
 		next: "Say the number before you explain it.",
+	};
+}
+
+/** Structure is missing, with one place that does not exist. */
+function codeGrade({ rubric, files }) {
+	const [file] = Object.keys(files);
+	return {
+		dimensions: rubric.map(({ id, label }) => ({
+			id,
+			level: id === "structure" ? 1 : 3,
+			why: `About this: ${label}.`,
+			places: [
+				{ file, from: 1, to: 1 },
+				...(id === "structure" ? [{ file, from: 9000, to: 9001 }] : []),
+			],
+		})),
+		next: "Write down the data you keep before the first loop.",
 	};
 }
