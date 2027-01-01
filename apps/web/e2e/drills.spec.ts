@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { write } from "./editor";
 import { repo, stateDir } from "./env";
 
 const solved = (drill: string) =>
@@ -20,7 +21,8 @@ test("a wrong solution is explained, a right one unlocks the next level", async 
 	await expect(page.getByText("The store now remembers its past")).toBeHidden();
 
 	const editor = page.getByRole("textbox", { name: "solution.py" });
-	await editor.fill(
+	await write(
+		editor,
 		"def simulate(commands):\n    print('here')\n    return [None for _ in commands]\n",
 	);
 	await page.getByRole("button", { name: "Run the tests" }).click();
@@ -30,7 +32,7 @@ test("a wrong solution is explained, a right one unlocks the next level", async 
 	await expect(results).toContainText("here");
 	await expect(results).toContainText("thousands of writes");
 
-	await editor.fill(solved("kv-store"));
+	await write(editor, solved("kv-store"));
 	await page.getByRole("button", { name: "Run the tests" }).click();
 	await expect(
 		page.getByRole("heading", { name: "Level 2: Values at a time" }),
@@ -61,7 +63,7 @@ test("a draft is still there after a reload, and stopping shows the review", asy
 	await page.goto("/drills/cache");
 	await page.getByRole("button", { name: "Start the clock" }).click();
 	const editor = page.getByRole("textbox", { name: "solution.py" });
-	await editor.fill("# my draft\n");
+	await write(editor, "# my draft\n");
 	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 	await page.reload();
 	await expect(editor).toContainText("# my draft");
@@ -163,10 +165,10 @@ test.describe("the code is never lost", () => {
 		await page.goto("/drills/bank-ledger");
 		await page.getByRole("button", { name: "Start the clock" }).click();
 		const editor = page.getByRole("textbox", { name: "solution.py" });
-		await editor.fill("# version one\n");
+		await write(editor, "# version one\n");
 		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 		await page.waitForTimeout(3000);
-		await editor.fill("# version two\n");
+		await write(editor, "# version two\n");
 		// Leaves before the pause after which the code is saved.
 		// On a phone every way to practise shares one tab.
 		const place = info.project.name === "mobile" ? "Practice" : "Drills";
@@ -191,7 +193,7 @@ test.describe("the code is never lost", () => {
 		await page.route("**/_serverFn/**", (r) =>
 			r.request().method() === "POST" ? r.abort() : r.continue(),
 		);
-		await editor.fill("# kept\n");
+		await write(editor, "# kept\n");
 		await expect(page.getByText(/Not saved/)).toBeVisible();
 		await page.unroute("**/_serverFn/**");
 		await expect(page.getByText("Saved", { exact: true })).toBeVisible({
@@ -212,9 +214,9 @@ test.describe("the code is never lost", () => {
 		await second.goto(page.url());
 		const other = second.getByRole("textbox", { name: "solution.py" });
 		await expect(other).toBeVisible();
-		await editor.fill("# newer work\n");
+		await write(editor, "# newer work\n");
 		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-		await other.fill("# old tab\n");
+		await write(other, "# old tab\n");
 		await expect(second.getByRole("alert")).toContainText("another tab");
 		expect(draft(info.project.name, "drop-game")).toBe("# newer work\n");
 		await second.getByRole("button", { name: "Use the newest code" }).click();
@@ -225,7 +227,7 @@ test.describe("the code is never lost", () => {
 		await page.goto("/drills/api-client");
 		await page.getByRole("button", { name: "Start the clock" }).click();
 		const editor = page.getByRole("textbox", { name: "solution.py" });
-		await editor.fill("# just typed\n");
+		await write(editor, "# just typed\n");
 		await page.reload();
 		await expect(editor).toContainText("# just typed");
 	});
@@ -238,12 +240,12 @@ test.describe("the code is never lost", () => {
 			.getByRole("button", { name: /Start the clock|Continue/ })
 			.click();
 		const editor = page.getByRole("textbox", { name: "solution.py" });
-		await editor.fill("# saved first\n");
+		await write(editor, "# saved first\n");
 		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 		await page.route("**/_serverFn/**", (r) =>
 			r.request().postData()?.includes("last work") ? r.abort() : r.continue(),
 		);
-		await editor.fill("# last work\n");
+		await write(editor, "# last work\n");
 		await expect(page.getByText(/Not saved/)).toBeVisible();
 		await page.getByRole("button", { name: "Stop here" }).click();
 		await page.getByRole("button", { name: "End this attempt" }).click();
@@ -270,7 +272,7 @@ test.describe("the code is never lost", () => {
 		await page.route("**/_serverFn/**", (r) =>
 			r.request().method() === "POST" ? r.abort() : r.continue(),
 		);
-		await editor.fill("# with a run\n");
+		await write(editor, "# with a run\n");
 		await page.getByRole("button", { name: "Run the tests" }).click();
 		await expect(page.getByText(/Not saved/)).toBeVisible();
 		await page.unroute("**/_serverFn/**");
@@ -295,7 +297,7 @@ test.describe("the code is never lost", () => {
 		await expect(
 			second.getByRole("textbox", { name: "solution.py" }),
 		).toBeVisible();
-		await editor.fill("# newer work\n");
+		await write(editor, "# newer work\n");
 		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 		await second.getByRole("button", { name: "Run the tests" }).click();
 		await expect(second.getByRole("alert")).toContainText("another tab");
@@ -319,7 +321,7 @@ test.describe("the code is never lost", () => {
 		const blocked = (r: Route) =>
 			r.request().method() === "POST" ? r.abort() : r.continue();
 		await context.route("**/_serverFn/**", blocked);
-		await editor.fill("# typed offline\n");
+		await write(editor, "# typed offline\n");
 		await expect(page.getByText(/Not saved/)).toBeVisible();
 		await page.getByRole("link", { name: "Stories" }).first().click();
 		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Stories");
@@ -357,7 +359,7 @@ test.describe("the code is never lost", () => {
 		const blocked = (r: Route) =>
 			r.request().method() === "POST" ? r.abort() : r.continue();
 		await page.route("**/_serverFn/**", blocked);
-		await box(page).fill("# first\n");
+		await write(box(page), "# first\n");
 		await expect(page.getByText(/Not saved/)).toBeVisible();
 
 		const second = await context.newPage();
@@ -365,19 +367,14 @@ test.describe("the code is never lost", () => {
 		await second.goto(page.url());
 		await expect(box(second)).toContainText("# first");
 		await page.unroute("**/_serverFn/**", blocked);
-		await box(page).fill("# first, and more\n");
+		await write(box(page), "# first, and more\n");
 		await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 		await second.unroute("**/_serverFn/**", blocked);
 		await expect(
 			second.getByRole("button", { name: "Use the newest code" }),
 		).toBeVisible({ timeout: 10_000 });
-		// What the first tab shows, whole. `fill` may leave an earlier line there.
-		const shown = (await box(page).locator(".cm-line").allTextContents()).join(
-			"\n",
-		);
-		expect(shown).toContain("# first, and more");
 		const attempt = page.url().split("/").at(-1) ?? "";
-		expect(draft(info.project.name, attempt)).toBe(shown);
+		expect(draft(info.project.name, attempt)).toBe("# first, and more\n");
 	});
 
 	test("code that could not be sent before a reload is still there", async ({
@@ -395,7 +392,7 @@ test.describe("the code is never lost", () => {
 			await page.route("**/_serverFn/**", (r) =>
 				r.request().method() === "POST" ? r.abort() : r.continue(),
 			);
-			await editor.fill(text);
+			await write(editor, text);
 			await page.reload();
 			await page.unroute("**/_serverFn/**");
 			await expect
