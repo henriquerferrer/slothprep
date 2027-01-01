@@ -1,0 +1,46 @@
+# Audit of F2 (F2.1, F2.2), as merged
+
+Everything below was reproduced on a built copy with the fictional fixture, unless marked "read only". No high-severity defects in the code; one in the UI.
+
+## A. Code
+
+**A1. An attempt you walk away from is never scheduled.** Medium, correctness. `apps/web/src/server/progress.server.ts:21`, `packages/core/src/attempts.ts:128`
+- Steps: start a drill, run the tests, fail, close the browser without "Stop here". Open Today days later. (Reproduced with an attempt record dated four days earlier, with one failed run.)
+- Observed: the drill is not in `progress.json`, not due and not in readiness. Drills says "Reached 0 of 3". An old attempt is only closed, and so counted, when the same drill is started again.
+- Expected: once an attempt can no longer be continued, it counts as of its last run. Otherwise the drills that went worst are the ones that do not come back.
+
+**A2. Printed output is lost when a solution is too slow or ends abruptly.** Medium, correctness. `drills/harness.py:19,83`
+- Steps: submit `print('debug here')` followed by `while True: pass`.
+- Observed: the sample says "Too slow" with no "Printed" part. The same happens after `os._exit(1)`. Output is only flushed when the harness reports, and the process is killed before that.
+- Expected: what was printed before the limit is shown for a sample. An endless loop is when it is needed most.
+
+**A3. A crawler test can fail a correct solution on a busy computer.** Medium, correctness (drill). `drills/crawler/cases.py:41`
+- Steps: run the reference solution through the app's runner repeatedly (load average about 35).
+- Observed: "a busy host does not block a quiet one" has a 3 second limit but needs a chain of 60 fetches, one after the other. Sixty bare `time.sleep(0.03)` calls took 2.18 s here. Alone, the reference took 2.4 to 3.5 s, and the full level 3 run failed 3 times out of 8. One of those runs timed out on every case, which points to the load. Not measured on an idle computer.
+- Expected: a shorter chain or a wider limit. Other timed cases had more room, though "forty batches, five at a time" (limit 1.2 s) also took over 1.2 s twice in six timings.
+
+**A4. Different problems can merge into one.** Low, data-integrity. `apps/web/src/server/problems.ts:50`
+- Steps: log "C++ basics", then "C# basics".
+- Observed: one entry, `problem:c-basics`, titled "C# basics", with both results in its history. The first title is gone and its schedule is mixed.
+- Expected: two entries. The key drops all punctuation.
+
+**A5. Four deliberate breaks go unnoticed by the tests.** Medium, test-integrity. I made 20 breaks. These survived the eight related unit test files and the desktop drills, progress and reading e2e specs (I did not run the phone or by-hand projects against them):
+- `packages/core/src/attempts.ts:200`: only the current level's tests run, so a later level may break an earlier one. This is a core promise of the drill page.
+- `packages/core/src/attempts.ts:207`: a run that ends after the attempt was stopped reopens it.
+- `packages/core/src/attempts.ts:189`: no lock against two runs of one attempt at once.
+- `packages/core/src/workspace.ts:265`: `updateProgress` no longer refuses when `progress.json` changed in the meantime.
+
+A fifth, counting attempts that were opened but never run (`progress.server.ts:21`), survived the same e2e specs; no unit test covers that file.
+
+The code itself is right in all five places; only the tests are missing.
+
+The other 15 were caught: hidden details, hidden output and hidden error messages returned; level clock not reset; `1` accepted for `1.0`; draft conflicts accepted; readiness from the oldest drills; cross-site frames allowed; no time limit; wrong date for an abandoned attempt; missing snapshots; double counting; solution sent early; locked briefs sent; request guard off.
+
+## What held up
+
+- **Drills:** I solved six from the briefs alone, without opening the reference: rate limiter, key-value store, file system, text store, API client, crawler. All 104 cases passed the first time. I read the briefs and test cases of all twelve and found no contradiction. `generate.py --check` is up to date.
+- **Hidden tests and solutions:** locked briefs, hidden inputs and the reference stay on the server until they should be sent. None are in the browser files I searched.
+- **Requests from other websites:** a cross-site request was refused (403), and a function that writes cannot be called with GET (405). The path and file name checks in `attempts.ts` held in its tests.
+- **Runner:** generators, sets, tuples, very large numbers, endless recursion, missing modules, `input()` and floods of output all gave a sensible result.
+- **Tests:** all 238 core tests pass, and so do the 38 desktop e2e tests in the three specs I ran.
+- **UI:** axe found nothing on eight pages at five sizes, light and dark. No sideways scrolling at 320 px and no control below 44 px. Escape then Tab leaves the editor, arrow keys move between tabs, and the room stays usable in a 480 px high window.

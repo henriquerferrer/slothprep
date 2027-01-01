@@ -154,6 +154,12 @@ test("a problem that could not be saved stays in the form", async ({
 		page.getByRole("listitem").filter({ hasText: "Word ladder two" }),
 	).toBeVisible();
 	await expect(page.getByLabel("Name")).toHaveValue("");
+	await expect(page.getByLabel("Name")).toBeFocused();
+	await expect(
+		page
+			.getByRole("main")
+			.getByText(/^Saved Word ladder two\. It comes back on/),
+	).toBeInViewport();
 	const saved = items(info.project.name);
 	expect(saved["problem:word-ladder"]).toBeUndefined();
 	expect(saved["problem:word-ladder-two"].history).toMatchObject([

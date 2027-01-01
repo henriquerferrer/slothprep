@@ -5,7 +5,7 @@ import {
 	useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
 	Button,
@@ -19,6 +19,7 @@ import {
 	Section,
 	Tag,
 } from "#/components/ui";
+import { announce } from "#/lib/announce";
 import { pageTitle, problemText } from "#/lib/page";
 import {
 	logProblem,
@@ -37,6 +38,9 @@ export const Route = createFileRoute("/drills/problems")({
 const newRef = () =>
 	`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
+const savedText = ({ title, due }: { title: string; due: string | null }) =>
+	`Saved ${title}.${due ? ` It comes back on ${longDate(due)}.` : ""}`;
+
 const RATING = { again: "Not yet", hard: "Hard", good: "Good", easy: "Easy" };
 
 function ProblemsPage() {
@@ -49,6 +53,7 @@ function ProblemsPage() {
 	const problems = data.problems ?? [];
 	const chosen = problems.find((p) => p.id === again);
 	const [ref, setRef] = useState(newRef);
+	const name = useRef<HTMLInputElement>(null);
 	const save = useMutation({
 		mutationFn: (input: ProblemInput) => {
 			const checked = ProblemSchema.safeParse(input);
@@ -68,6 +73,15 @@ function ProblemsPage() {
 			await navigate({ search: {} });
 		},
 	});
+
+	const saved = save.data;
+	const note = useRef<HTMLParagraphElement>(null);
+	useEffect(() => {
+		if (!saved) return;
+		name.current?.focus();
+		note.current?.scrollIntoView({ block: "nearest" });
+		announce(savedText(saved));
+	}, [saved]);
 
 	if (!usable && data.problems === null) {
 		return (
@@ -105,8 +119,14 @@ function ProblemsPage() {
 					});
 				}}
 			>
+				{saved && (
+					<p ref={note} className="rounded-lg bg-lichen px-4 py-3">
+						{savedText(saved)}
+					</p>
+				)}
 				<Field label="Name">
 					<input
+						ref={name}
 						name="title"
 						required
 						maxLength={200}

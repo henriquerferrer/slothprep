@@ -262,6 +262,20 @@ describe("progress", () => {
 		expect(existsSync(join(root, "interview-prep/progress.json"))).toBe(true);
 	});
 
+	it("does not write over what another program saved meanwhile", () => {
+		const ws = openWorkspace(root);
+		ws.updateProgress(change);
+		const file = join(root, "interview-prep/progress.json");
+		const theirs = readFileSync(file, "utf8").replace('"A"', '"Theirs"');
+		expect(() =>
+			ws.updateProgress((p) => {
+				writeFileSync(file, theirs);
+				return { ...p, items: {} };
+			}),
+		).toThrow(/changed since/);
+		expect(readFileSync(file, "utf8")).toBe(theirs);
+	});
+
 	it("reports a damaged file and never writes over it", () => {
 		const ws = openWorkspace(root);
 		const file = join(root, "interview-prep/progress.json");

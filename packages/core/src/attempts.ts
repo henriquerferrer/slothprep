@@ -106,17 +106,31 @@ export function openAttempts(
 			.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 	}
 
+	/** Still open, and not so old that it was clearly left behind. */
+	const goesOn = (a: Attempt) =>
+		!a.finishedAt &&
+		clock().getTime() - Date.parse(a.startedAt) <
+			drillOf(a.drillId).minutes * 2 * 60_000;
+	const leftAt = (a: Attempt) => a.runs.at(-1)?.at ?? a.startedAt;
+
 	/** The attempt that would be continued, if there is one. */
 	function current(drillId: string, all = list()): Attempt | null {
-		const limit = drillOf(drillId).minutes * 2 * 60_000;
-		return (
-			all.find(
-				(a) =>
-					a.drillId === drillId &&
-					!a.finishedAt &&
-					clock().getTime() - Date.parse(a.startedAt) < limit,
-			) ?? null
-		);
+		drillOf(drillId);
+		return all.find((a) => a.drillId === drillId && goesOn(a)) ?? null;
+	}
+
+	/**
+	 * Attempts that are over, oldest first. One nobody came back to ended when it
+	 * was last run; one that was never run is left out, as nothing was practised.
+	 */
+	function ended(): (Attempt & { finishedAt: string })[] {
+		return list()
+			.reverse()
+			.filter(
+				(a) => a.runs.length > 0 && drills.some((d) => d.id === a.drillId),
+			)
+			.filter((a) => !goesOn(a))
+			.map((a) => ({ ...a, finishedAt: a.finishedAt ?? leftAt(a) }));
 	}
 
 	function start(drillId: string): Attempt {
@@ -128,7 +142,7 @@ export function openAttempts(
 		for (const open of all) {
 			if (open.drillId !== drillId || open.finishedAt) continue;
 			// Left open long ago: it ended when it was last run.
-			put({ ...open, finishedAt: open.runs.at(-1)?.at ?? open.startedAt });
+			put({ ...open, finishedAt: leftAt(open) });
 		}
 		const stamp = now.toISOString().slice(0, 19).replace(/\D/g, "");
 		let id = `${drillId}-${stamp}`;
@@ -246,10 +260,25 @@ export function openAttempts(
 		const attempt = need(id);
 		return attempt.finishedAt
 			? attempt
-			: put({ ...attempt, finishedAt: clock().toISOString() });
+			: put({
+					...attempt,
+					// Stopped days later, it still ended when it was last run.
+					finishedAt: goesOn(attempt) ? clock().toISOString() : leftAt(attempt),
+				});
 	}
 
-	return { list, get, current, start, files, snapshot, save, run, finish };
+	return {
+		list,
+		ended,
+		get,
+		current,
+		start,
+		files,
+		snapshot,
+		save,
+		run,
+		finish,
+	};
 }
 
 const toRecord = (list: SourceFile[]): Files =>

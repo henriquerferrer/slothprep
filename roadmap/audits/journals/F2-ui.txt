@@ -1,0 +1,43 @@
+## B. UI
+
+**B1. The drill title breaks into one letter per line on tablets and narrow windows.** High, responsive. `apps/web/src/components/drill/room.tsx:80` with `apps/web/src/styles.css:60`
+- Steps: open "Bug hunt: room bookings" at 768 px wide.
+- Observed: the title column is 21 px wide and 576 px tall, and the brief starts 740 px down. At 800 px the title is 544 px tall, at 834 and 860 px 160 px, at 900 px 96 px. It is normal again from about 1100 px. The ruler takes up to 28rem, and `overflow-wrap: anywhere` lets the title shrink to one letter.
+- Expected: title and ruler stacked until both fit. The e2e suite only tests a phone and a wide desktop.
+
+**B2. A double click on "Stop here" ends the attempt for good.** Medium, flow. `apps/web/src/components/drill/room.tsx:164`
+- Steps: double-click "Stop here".
+- Observed: the confirm button replaces it in the same place, so the second click ends the attempt and opens the solution. It cannot be undone. After a single click there is no way back either: "End this attempt" stays, also after Escape and returning to the editor.
+- Expected: the confirmation cannot be hit by the same gesture, and there is a "Keep going".
+
+**B3. Running the tests from the keyboard loses focus, and a failed run is not announced.** Medium, accessibility. `apps/web/src/components/drill/room.tsx:145,180`
+- Steps: focus "Run the tests", press Enter, with a failing solution.
+- Observed: the button is disabled while running, and focus falls to the page body, so Tab starts from the top. The status region stays empty; only a pass fills it. "Not saved. Trying again." is not in a live region either.
+- Expected: focus stays on the button, and "3 of 5 tests pass" is read out.
+
+**B4. Finishing or stopping gives no announcement, loses focus, and on a phone lands mid-page.** Medium, accessibility and flow. `apps/web/src/routes/drills/attempts/$id.tsx:28`
+- Steps: pass the last level, or end the attempt.
+- Observed: the room becomes the review at the same address, so the shell's focus handling does not run. Focus is on the body and no status is announced. At 390 px, after passing the last level, the page stays scrolled 1201 px down, in the middle of the code. "All levels passed" and the next date are out of sight.
+- Expected: start at the top with focus on the heading.
+
+**B5. A new level opens with its start out of view.** Medium, flow. `apps/web/src/components/drill/room.tsx:46,103`
+- Steps: scroll the brief down, then pass a level.
+- Observed: at 1280 px the brief keeps its scroll position, so the level 2 heading and introduction are above the visible part. At 390 px the new brief starts 762 to 1035 px above the screen, while the message says "Read it before you type" without a link to it.
+- Expected: the brief goes back to its top, and on a phone the message leads to it.
+
+**B6. Saving a problem gives no confirmation.** Low, states and accessibility. `apps/web/src/routes/drills/problems.tsx:67`
+- Steps: log a problem at 1280 by 720.
+- Observed: the form empties, focus falls to the body, and nothing is announced. The new row is below the visible part of the page.
+- Expected: a short "Saved, comes back on …", read out, with focus somewhere useful.
+
+**B7. Keyboard hint.** Low, contract. `apps/web/src/components/drill/room.tsx:150`
+- "⌘ Enter" is shown on every system, although it is Ctrl on Windows and Linux (read only), and the contract asks for words, not symbols. The hint, including how to leave the editor, is hidden below 1024 px, for example at 200% zoom on a 1280 px laptop (confirmed at 640 px).
+
+## What held up
+
+- **Drills:** I solved six from the briefs alone, without opening the reference: rate limiter, key-value store, file system, text store, API client, crawler. All 104 cases passed the first time. I read the briefs and test cases of all twelve and found no contradiction. `generate.py --check` is up to date.
+- **Hidden tests and solutions:** locked briefs, hidden inputs and the reference stay on the server until they should be sent. None are in the browser files I searched.
+- **Requests from other websites:** a cross-site request was refused (403), and a function that writes cannot be called with GET (405). The path and file name checks in `attempts.ts` held in its tests.
+- **Runner:** generators, sets, tuples, very large numbers, endless recursion, missing modules, `input()` and floods of output all gave a sensible result.
+- **Tests:** all 238 core tests pass, and so do the 38 desktop e2e tests in the three specs I ran.
+- **UI:** axe found nothing on eight pages at five sizes, light and dark. No sideways scrolling at 320 px and no control below 44 px. Escape then Tab leaves the editor, arrow keys move between tabs, and the room stays usable in a 480 px high window.

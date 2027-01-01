@@ -91,6 +91,56 @@ describe("attempts", () => {
 		expect(store.start("kv-store").id).not.toBe(a.id);
 	});
 
+	it("counts an attempt nobody came back to, as of its last run", async () => {
+		const a = store.start("kv-store");
+		later(5);
+		await store.run(a.id, { "solution.py": "x = 1\n" });
+		expect(store.ended()).toEqual([]);
+		later(24 * 60);
+		expect(store.ended()).toMatchObject([
+			{ id: a.id, finishedAt: "2027-01-01T10:05:00.000Z" },
+		]);
+		// Starting again closes it at the same moment.
+		store.start("kv-store");
+		expect(store.ended()).toMatchObject([
+			{ id: a.id, finishedAt: "2027-01-01T10:05:00.000Z" },
+		]);
+	});
+
+	it("does not move an old attempt to today when it is stopped late", async () => {
+		const a = store.start("kv-store");
+		later(5);
+		await store.run(a.id, { "solution.py": "x = 1\n" });
+		later(4 * 24 * 60);
+		expect(store.finish(a.id).finishedAt).toBe("2027-01-01T10:05:00.000Z");
+	});
+
+	it("leaves out an attempt that was opened and never run", () => {
+		store.finish(store.start("kv-store").id);
+		expect(store.ended()).toEqual([]);
+	});
+
+	it("runs the tests of earlier levels again", async () => {
+		const a = store.start("kv-store");
+		await store.run(a.id, { "solution.py": reference });
+		const { results } = await store.run(a.id, { "solution.py": reference });
+		const count = (n: number) => drill?.levels[n]?.cases.length ?? 0;
+		expect(results).toHaveLength(count(0) + count(1));
+	});
+
+	it("keeps an attempt stopped that ends while its tests run", async () => {
+		const a = store.start("kv-store");
+		const run = store.run(a.id, { "solution.py": reference });
+		await expect(store.run(a.id, { "solution.py": "" })).rejects.toThrow(
+			/already running/,
+		);
+		store.finish(a.id);
+		const { attempt } = await run;
+		expect(attempt.finishedAt).toBe("2027-01-01T10:00:00.000Z");
+		expect(attempt.level).toBe(1);
+		expect(store.get(a.id)?.finishedAt).not.toBeNull();
+	});
+
 	it("can be stopped early", () => {
 		const a = store.start("kv-store");
 		store.finish(a.id);

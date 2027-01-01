@@ -70,6 +70,14 @@ export async function runCases(
 	};
 	const width = Math.min(4, availableParallelism(), cases.length);
 	await Promise.all(Array.from({ length: width }, worker));
+	// A case about speed that ran out of time gets the computer to itself once.
+	// When that does not help, the solution is slow and the others are too.
+	for (const [i, c] of cases.entries()) {
+		if (!c.seconds || results[i]?.status !== "timeout") continue;
+		const again = await runCase(workDir, c, opts);
+		if (again.status === "timeout") break;
+		results[i] = again;
+	}
 	return results;
 }
 
