@@ -43,6 +43,9 @@ function DrillsPage() {
 								<span className="tabular whitespace-nowrap text-muted-foreground">
 									{d.minutes} min
 								</span>
+								{d.dueAssisted && !d.open && (
+									<Tag tone="due">Due with an assistant</Tag>
+								)}
 								<Progress {...d} />
 							</span>
 							{d.last && (

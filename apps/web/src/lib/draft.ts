@@ -1,5 +1,10 @@
 import type { DraftStamp, Files } from "@slothprep/core/attempts";
-import { DraftStampSchema, place } from "@slothprep/core/draft-stamp";
+import {
+	DraftStampSchema,
+	place,
+	type Taken,
+	TakenSchema,
+} from "@slothprep/core/draft-stamp";
 import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { saveDraft } from "#/server/drills";
@@ -14,6 +19,10 @@ export class Draft {
 	files: Files;
 	state: State = "saved";
 	refusal = "";
+	/** Changes of an assistant that were applied on this page, as "n/edit". */
+	taken: ReadonlySet<string> = new Set();
+	/** Those of them that the server does not know yet. */
+	#untold: Taken[] = [];
 	#id: string;
 	#writer = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 	#seq = 0;
@@ -40,26 +49,42 @@ export class Draft {
 		this.#later(PAUSE);
 	}
 
+	/** The newest code is that of an applied change. Saved at once. */
+	take(n: number, edit: number) {
+		this.taken = new Set(this.taken).add(`${n}/${edit}`);
+		const key = Math.random().toString(36).slice(2);
+		this.#untold.push({ key, n, edit, files: this.files });
+		if (this.state === "refused") return;
+		unsaved.set(this.#id, this);
+		this.#to("typing");
+		void this.save();
+	}
+
 	/** Makes a request that carries the code, and keeps track of whether it got there. */
 	async send<T extends { refusal: string | null }>(
 		request: (data: {
 			id: string;
 			files: Files;
 			stamp: DraftStamp;
+			taken: Taken[];
 		}) => Promise<T>,
 	): Promise<T> {
 		clearTimeout(this.#timer);
 		const sent = this.files;
+		const taken = [...this.#untold];
 		const wasUnsaved = this.unsaved;
 		this.#seq++;
 		const stamp = this.#stamp();
 		try {
-			const reply = await request({ id: this.#id, files: sent, stamp });
+			const reply = await request({ id: this.#id, files: sent, stamp, taken });
 			if (reply.refusal !== null) {
 				this.refusal = reply.refusal;
 				unsaved.delete(this.#id);
 				this.#to("refused");
-			} else if (this.files === sent) {
+				return reply;
+			}
+			this.#untold = this.#untold.filter((t) => !taken.includes(t));
+			if (this.files === sent && this.#untold.length === 0) {
 				unsaved.delete(this.#id);
 				forgetCopy(this.#id);
 				this.#to("saved");
@@ -116,6 +141,7 @@ export class Draft {
 		if (!this.unsaved) return;
 		const copy: Copy = {
 			files: this.files,
+			taken: this.#untold,
 			stamp: { ...this.#stamp(), seq: this.#seq + (save === "next" ? 1 : 0) },
 		};
 		try {
@@ -128,11 +154,13 @@ export class Draft {
 	/** Goes on with a copy. `server` says who wrote the code that is saved now. */
 	static resume(
 		id: string,
-		{ files, stamp }: Copy,
+		{ files, stamp, taken }: Copy,
 		server: DraftStamp["base"],
 	) {
 		const draft = new Draft(id, files, server);
 		draft.#after = { writer: stamp.writer, seq: stamp.seq };
+		draft.#untold = taken;
+		draft.taken = new Set(taken.map((t) => `${t.n}/${t.edit}`));
 		draft.state = "typing";
 		unsaved.set(id, draft);
 		draft.#later(0);
@@ -169,6 +197,7 @@ export async function settleDraft(id: string) {
 const CopySchema = z.object({
 	files: z.record(z.string(), z.string()),
 	stamp: DraftStampSchema,
+	taken: z.array(TakenSchema).default([]),
 });
 type Copy = z.infer<typeof CopySchema>;
 const copyKey = (id: string) => `slothprep-code-${id}`;

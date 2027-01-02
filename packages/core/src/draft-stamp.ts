@@ -16,6 +16,18 @@ export const DraftStampSchema = WrittenBySchema.extend({
 type WrittenBy = z.infer<typeof WrittenBySchema>;
 export type DraftStamp = z.infer<typeof DraftStampSchema>;
 
+/** A change of an assistant that was applied. It is sent along with the code. */
+export const TakenSchema = z.object({
+	/** Made up by the page, which may have to send it twice. */
+	key: z.string().min(1).max(100),
+	/** Of the answer, and which of its changes, from 0. */
+	n: z.number().int().positive(),
+	edit: z.number().int().nonnegative(),
+	/** The code right after it was applied. */
+	files: z.record(z.string().max(200), z.string().max(200_000)),
+});
+export type Taken = z.infer<typeof TakenSchema>;
+
 /**
  * Whether a save may replace what `current` wrote. "late" was overtaken by a
  * newer save from its own page; "conflict" would undo another page's work.

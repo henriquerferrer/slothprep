@@ -20,6 +20,7 @@ export type RatingName = z.infer<typeof RatingSchema>;
 
 const KindSchema = z.enum([
 	"drill",
+	"assisted",
 	"problem",
 	"story",
 	"question",
@@ -222,6 +223,10 @@ export function record(
 	};
 }
 
+/** With an assistant it is another exercise, and says nothing about doing it alone. */
+export const attemptKey = (a: Pick<Attempt, "assisted" | "drillId">) =>
+	`${a.assisted ? "assisted" : "drill"}:${a.drillId}`;
+
 /** Counts attempts that are over, each once, oldest first. */
 export function countAttempts(
 	before: Progress,
@@ -240,7 +245,7 @@ export function countAttempts(
 	return ended.reduce((p, a) => {
 		const drill = drills.find((d) => d.id === a.drillId);
 		if (!drill) return p;
-		const key = `drill:${drill.id}`;
+		const key = attemptKey(a);
 		const old = p.items[key]?.history.find((h) => h.ref === a.id);
 		const poor = isPoor(a.id) ?? old?.poor ?? false;
 		if (old?.at === a.finishedAt && (old.poor ?? false) === poor) return p;
@@ -248,7 +253,7 @@ export function countAttempts(
 		return record(
 			// It went on in a tab still open, or has been reviewed since.
 			old ? withdraw(p, a.id) : p,
-			{ key, kind: "drill", title: drill.title },
+			{ key, kind: a.assisted ? "assisted" : "drill", title: drill.title },
 			{
 				ref: a.id,
 				at: a.finishedAt,

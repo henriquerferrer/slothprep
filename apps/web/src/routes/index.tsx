@@ -45,7 +45,7 @@ function DueLink({ item }: { item: DueItem }) {
 			<span className="text-muted-foreground">Due {longDate(item.due)}</span>
 		</>
 	);
-	return item.kind === "drill" ? (
+	return item.kind === "drill" || item.kind === "assisted" ? (
 		<Link to="/drills/$id" params={{ id }} className={className}>
 			{body}
 		</Link>
@@ -78,6 +78,7 @@ function DueLink({ item }: { item: DueItem }) {
 
 const KIND_LABEL: Record<DueItem["kind"], string> = {
 	drill: "drill",
+	assisted: "drill with an assistant",
 	problem: "problem",
 	story: "story",
 	question: "question",

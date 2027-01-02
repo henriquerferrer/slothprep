@@ -27,7 +27,11 @@ if (mode === "hang") {
 	for await (const line of createInterface({ input: process.stdin })) {
 		const text = JSON.parse(line).message.content[0].text;
 		log({ input: text });
-		const reply = interviewer(text, asked++);
+		const reply = /coding assistant/.test(
+			args[args.indexOf("--system-prompt") + 1],
+		)
+			? await assistant(text)
+			: interviewer(text, asked++);
 		for (const part of reply.match(/[\s\S]{1,12}/g) ?? []) {
 			out({
 				type: "stream_event",
@@ -67,6 +71,50 @@ if (mode === "hang") {
 		structured_output:
 			mode === "garbage" ? { nope: 1 } : await answers(schema.title, input),
 	});
+}
+
+/** Changes the first line it knows, or explains when it is asked why. */
+async function assistant(text) {
+	const question = text.slice(text.lastIndexOf("They write:") + 11).trim();
+	if (question.includes("Take your time")) {
+		await new Promise((done) => setTimeout(done, 3000));
+	}
+	if (/why/i.test(question)) {
+		return "Because each command needs one result.\n\n```python\nresults = [1, 2]\n```";
+	}
+	if (question.includes("Add")) return additions(text.includes("times.py"));
+	return `I count the arguments (${text.includes("The files now:") ? "with" : "without"} your code).
+
+solution.py
+<<<<<<< SEARCH
+        results.append(None)
+=======
+        results.append(len(args))
+>>>>>>> REPLACE
+
+Run the tests to see what is missing.`;
+}
+
+/** Changes that only add lines, each of which fits again after that. */
+function additions(severalFiles) {
+	return `One line in the middle.
+
+${severalFiles ? "times.py" : "solution.py"}
+<<<<<<< SEARCH
+${severalFiles ? "    start: int" : "    results = []"}
+=======
+${severalFiles ? "    start: int\n    step: int" : "    results = []\n    store = {}"}
+>>>>>>> REPLACE
+
+And one thing at the end.
+
+<<<<<<< SEARCH
+=======
+class Node:
+    pass
+>>>>>>> REPLACE
+
+${"This is one more thing to know about it.\n\n".repeat(30)}`;
 }
 
 function interviewer(text, n) {

@@ -123,7 +123,7 @@ export const serializeReview = (r: CodeReview) =>
 	`${JSON.stringify(CodeReviewSchema.parse(r), null, "\t")}\n`;
 
 /** A dimension is missing altogether, which the schedule takes into account. */
-export const isPoor = (r: CodeReview) =>
+export const isPoor = (r: { dimensions: { level: number }[] }) =>
 	r.dimensions.some((d) => d.level === 1);
 
 /** A line that is only code. */

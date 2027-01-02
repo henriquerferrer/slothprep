@@ -22,7 +22,7 @@ import {
 	lineNumbers,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 // A plain editor on purpose: no completion and no suggestions, as in the room
 // the user is practising for.
@@ -71,12 +71,36 @@ const theme = EditorView.theme({
 	},
 });
 
+/** Changes the open document from outside, as one step that can be undone. */
+export interface EditorHandle {
+	replace: (text: string) => void;
+}
+
+/** The part in which two texts differ. */
+function difference(before: string, after: string) {
+	let from = 0;
+	const most = Math.min(before.length, after.length);
+	while (from < most && before[from] === after[from]) from++;
+	let same = 0;
+	while (
+		same < most - from &&
+		before[before.length - 1 - same] === after[after.length - 1 - same]
+	)
+		same++;
+	return {
+		from,
+		to: before.length - same,
+		insert: after.slice(from, after.length - same),
+	};
+}
+
 export function CodeEditor({
 	name,
 	value,
 	readOnly = false,
 	onChange,
 	onRun,
+	handle,
 }: {
 	/** The file name. Changing it opens another document. */
 	name: string;
@@ -84,6 +108,7 @@ export function CodeEditor({
 	readOnly?: boolean;
 	onChange?: (text: string) => void;
 	onRun?: () => void;
+	handle?: RefObject<EditorHandle | null>;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const latest = useRef({ value, onChange, onRun });
@@ -156,6 +181,27 @@ export function CodeEditor({
 			effects: lock.reconfigure(EditorState.readOnly.of(readOnly)),
 		});
 	}, [readOnly, name, lock]);
+
+	useEffect(() => {
+		if (!handle) return;
+		handle.current = {
+			replace(text) {
+				const open = view.current;
+				if (!open) return;
+				// The editor has no other line ends, and counts without them.
+				const next = text.replace(/\r\n?/g, "\n");
+				const changes = difference(open.state.doc.toString(), next);
+				open.dispatch({
+					changes,
+					selection: { anchor: changes.from + changes.insert.length },
+					effects: EditorView.scrollIntoView(changes.from, { y: "center" }),
+				});
+			},
+		};
+		return () => {
+			handle.current = null;
+		};
+	}, [handle]);
 
 	return <div ref={host} className="h-full min-h-0 overflow-hidden" />;
 }
