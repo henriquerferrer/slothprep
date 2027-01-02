@@ -10,6 +10,7 @@ import {
 	Repeat2,
 	Sun,
 	Timer,
+	Workflow,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useAnnouncement } from "#/lib/announce";
@@ -29,6 +30,7 @@ const NAV = [
 	{ to: "/mock", label: "Mock", icon: MessagesSquare, desk: true },
 	{ to: "/rehearse", label: "Rehearse", icon: Repeat2, desk: true },
 	{ to: "/present", label: "Present", icon: Presentation, desk: true },
+	{ to: "/design", label: "Design", icon: Workflow, desk: true },
 	{ to: "/drills", label: "Drills", icon: Timer, desk: true },
 	{ to: "/stories", label: "Stories", icon: BookOpenText },
 	{ to: "/companies", label: "Companies", icon: Building2 },
@@ -36,7 +38,14 @@ const NAV = [
 ] satisfies NavItem[];
 
 // A phone has room for five tabs, so there every way to practise shares one.
-const PRACTICE = ["/practice", "/mock", "/rehearse", "/present", "/drills"];
+const PRACTICE = [
+	"/practice",
+	"/mock",
+	"/rehearse",
+	"/present",
+	"/design",
+	"/drills",
+];
 
 /** Moves focus to the new page's heading, as loading a page would. */
 function useFocusOnNavigation() {

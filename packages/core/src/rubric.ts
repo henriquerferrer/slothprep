@@ -66,6 +66,83 @@ export const DIMENSIONS = [
 		],
 	},
 ] as const;
-export type DimensionId = (typeof DIMENSIONS)[number]["id"];
+
+/** A system design is not a story about the candidate. */
+/** "from" is how many steps a design needs before this can be judged. */
+export const DESIGN_DIMENSIONS = [
+	{
+		id: "scope",
+		from: 1,
+		label: "Requirements and scope",
+		levels: [
+			"Starts to build without saying what is needed.",
+			"Lists features, but no sizes or limits, or never uses them.",
+			"Says what is in, what is out, and the numbers that matter.",
+			"The numbers and what may never happen decide the design later on.",
+		],
+	},
+	{
+		id: "model",
+		from: 2,
+		label: "Data and API",
+		levels: [
+			"Unclear what is stored or how it is called.",
+			"Data and calls exist but do not cover the requirements.",
+			"Keys, fields and calls fit what was required.",
+			"They also settle repeats, order and change over time.",
+		],
+	},
+	{
+		id: "architecture",
+		from: 4,
+		label: "The whole design",
+		levels: [
+			"The parts do not add up to something that works.",
+			"The usual parts, without saying what each is for.",
+			"One request can be followed from start to end, and every part has a reason.",
+			"As simple as the requirements allow, and clear what changes when they grow.",
+		],
+	},
+	{
+		id: "depth",
+		from: 5,
+		label: "Depth where it is hard",
+		levels: [
+			"Stays on the surface everywhere.",
+			"Names the hard part but not how it works.",
+			"Explains at least one hard part down to what is stored and when.",
+			"Finds the hard parts without help and solves them in detail.",
+		],
+	},
+	{
+		id: "trade-offs",
+		from: 4,
+		label: "Trade-offs",
+		levels: [
+			"No reason given for choices.",
+			"Reasons given, but no alternative or cost.",
+			"The alternative and what the choice costs are named.",
+			"Choices follow from this problem's numbers, with the point at which they would change.",
+		],
+	},
+	{
+		id: "failure",
+		from: 5,
+		label: "Failure and operation",
+		levels: [
+			"Assumes that everything works.",
+			"Says that something can fail, but not what happens then.",
+			"Says what happens to requests and data when a part fails, and how it is noticed.",
+			"Covers overload, repeated messages and bringing it out safely.",
+		],
+	},
+] as const;
+
+export type DimensionId =
+	(typeof DIMENSIONS)[number]["id"] | (typeof DESIGN_DIMENSIONS)[number]["id"];
 
 export const LEVEL_LABEL = ["Missing", "Weak", "Solid", "Strong"] as const;
+
+/** Practised with a design, not with a question in a mock interview. */
+export const isDesignDimension = (id: string) =>
+	DESIGN_DIMENSIONS.some((d) => d.id === id);

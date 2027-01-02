@@ -1,3 +1,4 @@
+import { DESIGN_MINUTES } from "./design-steps";
 import type { Item, Kind, Progress, Result } from "./schedule";
 
 // "Ready" as numbers that can be checked. A criterion without data is
@@ -14,7 +15,7 @@ export interface Criterion {
 const TWO_MINUTES = 120;
 const ONE_MINUTE = 60;
 const PROBLEM_SECONDS = 25 * 60;
-const DESIGN_SECONDS = 45 * 60;
+const DESIGN_SECONDS = DESIGN_MINUTES * 60;
 
 const wentWell = (r: Result) => r.rating === "good" || r.rating === "easy";
 

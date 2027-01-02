@@ -1,5 +1,6 @@
 import { longDate } from "@slothprep/core/dates";
 import { total } from "@slothprep/core/measure";
+import { isDesignDimension } from "@slothprep/core/rubric";
 import type { Score } from "@slothprep/core/score";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -181,23 +182,31 @@ function Next({
 			<div className="grid max-w-prose justify-items-start gap-3">
 				<p>
 					Your weakest point was <strong>{weakest.label.toLowerCase()}</strong>.
-					A new question for it:
+					{isDesignDimension(weakest.id)
+						? "Have an answer to this in your next design:"
+						: "A new question for it:"}
 				</p>
 				<p className="font-bold text-xl">{weakest.question}</p>
 				{due && (
 					<p>{dueNow ? "It is due now." : `Comes back on ${longDate(due)}.`}</p>
 				)}
 				{progressProblem && <ErrorNote>{progressProblem}</ErrorNote>}
-				<Link
-					to="/mock"
-					search={{
-						ask: weakest.question,
-						...(company && { company }),
-					}}
-					className={buttonClass()}
-				>
-					Practise it now
-				</Link>
+				{isDesignDimension(weakest.id) ? (
+					<Link to="/design" className={buttonClass()}>
+						Choose the next problem
+					</Link>
+				) : (
+					<Link
+						to="/mock"
+						search={{
+							ask: weakest.question,
+							...(company && { company }),
+						}}
+						className={buttonClass()}
+					>
+						Practise it now
+					</Link>
+				)}
 			</div>
 		</Section>
 	);

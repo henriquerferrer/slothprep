@@ -21,6 +21,22 @@ export default function answers(title, input) {
 				question: `On “${slide.title}”: what would break first? (${earlier.length + 1})`,
 			};
 		}
+		case "StepReview": {
+			const { step, steps } = JSON.parse(input);
+			const { candidate, diagram } = steps.at(-1);
+			const loose = diagram?.nothingConnectsTo ?? [];
+			const review = {
+				open: [`${step.title}: no numbers yet.`],
+				question: loose.length
+					? `What is ${loose[0]} for?`
+					: candidate.includes("now with numbers")
+						? "Where do the numbers come from?"
+						: `What goes wrong first in “${step.title}”?`,
+			};
+			return candidate.includes("Take your time")
+				? new Promise((done) => setTimeout(done, 3000, review))
+				: review;
+		}
 		case "TalkVerdict":
 			return talkVerdict(JSON.parse(input));
 		default:

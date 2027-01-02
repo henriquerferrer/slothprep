@@ -24,6 +24,11 @@ const WAYS = [
 		text: "Talk to your slides while a panel listens and interrupts.",
 	},
 	{
+		to: "/design",
+		title: "System design",
+		text: "Five steps in 45 minutes, each reviewed before the next one opens.",
+	},
+	{
 		to: "/drills",
 		title: "Drills",
 		text: "Build something in stages, against the clock, with hidden tests.",

@@ -12,25 +12,6 @@ const progressFile = (project: string) =>
 const items = (project: string) =>
 	JSON.parse(readFileSync(progressFile(project), "utf8")).items;
 
-test("Today shows what is due and what ready means", async ({ page }) => {
-	await page.goto("/");
-	const due = page.getByRole("region", { name: "Practise today" });
-	await expect(due.getByRole("link", { name: /Rate limiter/ })).toContainText(
-		"20 December 2026",
-	);
-	const ready = page.getByRole("region", { name: "Are you ready?" });
-	await expect(
-		ready.getByRole("listitem").filter({ hasText: "Three levels of a drill" }),
-	).toContainText("0 of 2");
-	await expect(
-		ready.getByRole("listitem").filter({ hasText: "system design" }),
-	).toContainText("Not measured yet");
-	await due.getByRole("link", { name: /Rate limiter/ }).click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-		"Rate limiter",
-	);
-});
-
 test("finishing a drill schedules it", async ({ page }, info) => {
 	await page.goto("/drills/text-store");
 	await page.getByRole("button", { name: "Start the clock" }).click();

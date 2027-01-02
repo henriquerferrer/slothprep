@@ -2,10 +2,16 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { askJson } from "./claude";
 import { localDate } from "./dates";
+import { DESIGN_MINUTES, STEPS } from "./design-steps";
 import { type AnswerMeasures, measureAnswer } from "./measure";
 import { mentions } from "./names";
 import { checkedText, type Quote, verifyQuote } from "./quotes";
-import { DIMENSIONS, type DimensionId, RUBRIC_VERSION } from "./rubric";
+import {
+	DESIGN_DIMENSIONS,
+	DIMENSIONS,
+	type DimensionId,
+	RUBRIC_VERSION,
+} from "./rubric";
 import {
 	type Progress,
 	type RatingName,
@@ -22,7 +28,10 @@ import { slugify } from "./text";
 export { DIMENSIONS } from "./rubric";
 
 const DimensionIdSchema = z.enum(
-	DIMENSIONS.map((d) => d.id) as [DimensionId, ...DimensionId[]],
+	[...DIMENSIONS, ...DESIGN_DIMENSIONS].map((d) => d.id) as [
+		DimensionId,
+		...DimensionId[],
+	],
 );
 const LevelSchema = z.union([
 	z.literal(1),
@@ -175,8 +184,25 @@ function measuresOf(session: Session, names: readonly string[]) {
 	);
 }
 
-const judged = (verbatim: boolean) =>
-	DIMENSIONS.filter((d) => verbatim || d.id !== "delivery");
+/** What was designed, if the session is a system design made here. */
+export const designOf = (session: Session): string | null =>
+	session.source === "practice" &&
+	typeof session.design === "string" &&
+	session.design.trim()
+		? session.design
+		: null;
+
+const stepsOf = (session: Session) =>
+	designOf(session) === null ? 0 : (session.questions ?? 0);
+
+/** A design that was ended before its last step. Too little to measure by. */
+export const isPartial = (session: Session) =>
+	designOf(session) !== null && stepsOf(session) < STEPS.length;
+
+const judged = (session: Session, verbatim: boolean) =>
+	designOf(session)
+		? DESIGN_DIMENSIONS.filter((d) => d.from <= Math.max(1, stepsOf(session)))
+		: DIMENSIONS.filter((d) => verbatim || d.id !== "delivery");
 
 export const GRADER_SYSTEM = `You grade a practice job interview the way a hiring committee would: for the role and level in the briefing, from the transcript alone. You did not take part in it.
 
@@ -206,7 +232,7 @@ export function gradePrompt(
 ): string {
 	const measures = measuresOf(session, names);
 	return JSON.stringify({
-		rubric: judged(measures !== null).map(({ id, label, levels }) => ({
+		rubric: judged(session, measures !== null).map(({ id, label, levels }) => ({
 			id,
 			label,
 			levels: Object.fromEntries(levels.map((l, i) => [i + 1, l])),
@@ -215,6 +241,20 @@ export function gradePrompt(
 			company: session.company,
 			role: session.role,
 			round: session.round,
+			...(designOf(session) && {
+				format:
+					"one design written step by step; after each step the interviewer asked one question, and some were left unanswered" +
+					(isPartial(session)
+						? `. The candidate ended after these steps: ${STEPS.slice(
+								0,
+								stepsOf(session),
+							)
+								.map((s) => s.title)
+								.join(
+									", ",
+								)}. Judge these alone: what belongs in a later step is not missing, and confidence is low`
+						: ""),
+			}),
 			answers: measures
 				? (GIVEN[String(session.delivery)] ?? "typed")
 				: "written down from memory or by another program, so grade content only",
@@ -253,7 +293,7 @@ export function scoreOf(
 		droppedQuotes += dropped;
 		return kept;
 	};
-	const rubric = judged(measures !== null);
+	const rubric = judged(session, measures !== null);
 	const dimensions = rubric.map(({ id, label }) => {
 		const d = grade.dimensions.find((g) => g.id === id);
 		if (!d) {
@@ -344,11 +384,40 @@ const isWhole = ({ questions, turns }: Session) =>
 	questions === undefined ? turns.length >= 5 : questions >= 3;
 const BY_LEVEL = ["again", "hard", "good", "easy"] as const;
 
-/** What an interview counts as, or null when it is not a whole one. */
-function mockRating(session: Session, score: Score): RatingName | null {
+const secondsOf = (score: Score) =>
+	score.answers.reduce((n, a) => n + (a.measures?.seconds ?? 0), 0);
+
+const DESIGN_SECONDS = DESIGN_MINUTES * 60;
+/** A few minutes over are forgiven. */
+const OVERRUN = 1.1;
+
+/** What a session counts as by itself, or null when it is not a whole one. */
+function countsAs(session: Session, score: Score) {
+	const rating: RatingName =
+		score.confidence === "low"
+			? "hard"
+			: score.call === "hire"
+				? "good"
+				: "again";
+	const design = designOf(session);
+	if (design) {
+		if (isPartial(session)) return null;
+		const late = secondsOf(score) > DESIGN_SECONDS * OVERRUN;
+		return {
+			key: `design:${slugify(design) || "own"}`,
+			kind: "design" as const,
+			title: design,
+			rating: late && rating === "good" ? ("hard" as const) : rating,
+			limit: DESIGN_SECONDS,
+		};
+	}
 	if (session.source !== "mock" || !isWhole(session)) return null;
-	if (score.confidence === "low") return "hard";
-	return score.call === "hire" ? "good" : "again";
+	return {
+		key: `mock:${slugify(session.company) || "practice"}`,
+		kind: "mock" as const,
+		title: session.company,
+		rating,
+	};
 }
 
 const results = (p: Progress) =>
@@ -365,17 +434,19 @@ export function countScores(
 	/** Sessions that are there but cannot be read now. Theirs stay as they are. */
 	unreadable: ReadonlySet<string> = new Set(),
 ): Progress {
-	const inOrder = [...scored].sort(
-		(a, b) =>
-			a.session.date.localeCompare(b.session.date) ||
-			a.score.at.localeCompare(b.score.at),
-	);
+	const inOrder = scored
+		.filter(({ session }) => !isPartial(session))
+		.sort(
+			(a, b) =>
+				a.session.date.localeCompare(b.session.date) ||
+				a.score.at.localeCompare(b.score.at),
+		);
 	const counted = new Map(
 		results(progress).flatMap((r) => (r.scoredAt ? [[r.ref, r] as const] : [])),
 	);
-	const mocks = new Map(
+	const whole = new Map(
 		Object.values(progress.items)
-			.filter((i) => i.kind === "mock")
+			.filter((i) => i.kind === "mock" || i.kind === "design")
 			.flatMap((i) => i.history.map((r) => [r.ref, r.rating] as const)),
 	);
 	const ids = new Set(inOrder.map(({ id }) => id));
@@ -384,7 +455,7 @@ export function countScores(
 			({ id, session, score }) =>
 				counted.get(id)?.scoredAt === score.at &&
 				// An older version had other rules for these.
-				(mocks.get(id) ?? null) === mockRating(session, score),
+				(whole.get(id) ?? null) === (countsAs(session, score)?.rating ?? null),
 		) &&
 		[...counted.keys()].every((ref) => unreadable.has(ref) || ids.has(ref));
 	if (upToDate) return progress;
@@ -399,10 +470,7 @@ export function countScores(
 			scoredOn === session.date
 				? score.at
 				: new Date(`${session.date}T12:00:00`).toISOString();
-		const seconds = score.answers.reduce(
-			(n, a) => n + (a.measures?.seconds ?? 0),
-			0,
-		);
+		const seconds = secondsOf(score);
 		const result = (rating: RatingName): ResultInput => ({
 			ref: id,
 			at,
@@ -410,16 +478,13 @@ export function countScores(
 			seconds,
 			scoredAt: score.at,
 		});
-		const rating = mockRating(session, score);
-		if (rating) {
+		const counts = countsAs(session, score);
+		if (counts) {
+			const { key, kind, title, rating, limit } = counts;
 			p = record(
 				p,
-				{
-					key: `mock:${slugify(session.company) || "practice"}`,
-					kind: "mock",
-					title: session.company,
-				},
-				result(rating),
+				{ key, kind, title },
+				{ ...result(rating), ...(limit && { limit }) },
 			);
 		}
 		for (const d of score.dimensions) {

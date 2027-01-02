@@ -16,18 +16,18 @@ interface Scored {
 }
 
 /** Each dimension across the last scored sessions, oldest on the left. */
-export function Levels({ scored }: { scored: Scored[] }) {
+export function Levels({ title, scored }: { title: string; scored: Scored[] }) {
 	const newest = scored.at(-1);
 	if (!newest) return null;
 	const labels = new Map(
 		scored.flatMap((s) => s.dimensions.map((d) => [d.id, d.label])),
 	);
 	return (
-		<Section title="Your levels">
+		<Section title={title}>
 			<section
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
 				tabIndex={0}
-				aria-label="Levels per session"
+				aria-label={`${title}, session by session`}
 				className="relative overflow-x-auto border-y"
 			>
 				<table className="text-left">

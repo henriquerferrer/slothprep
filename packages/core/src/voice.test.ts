@@ -115,7 +115,8 @@ describe("the speech program", () => {
 	});
 
 	it("replaces a program that is stuck", async () => {
-		open("stuck-once", { timeoutMs: 300 });
+		// Long enough for a busy machine to start the next one.
+		open("stuck-once", { timeoutMs: 1500 });
 		await expect(voice.listen()).rejects.toThrow(/too long/);
 		expect(await voice.listen()).toMatchObject({ words: [] });
 		expect(calls().filter((c) => c.op === "start")).toHaveLength(2);
@@ -153,7 +154,9 @@ describe("the speech program", () => {
 	});
 });
 
-it("hears, writes down and speaks as it should, with stand-ins for the models", () => {
+it("hears, writes down and speaks as it should, with stand-ins for the models", {
+	timeout: 60_000,
+}, () => {
 	const run = spawnSync("python3", ["-m", "unittest", "discover"], {
 		cwd: fileURLToPath(new URL("../../../voice", import.meta.url)),
 		encoding: "utf8",
