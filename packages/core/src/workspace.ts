@@ -15,6 +15,7 @@ import { careerOpsStatus } from "./career-ops";
 import { type Deck, parseDeck } from "./deck";
 import { type Prep, parsePrep } from "./prep";
 import { NOT_PREP } from "./prep-files";
+import { QUESTION_BANK } from "./question-bank";
 import { parseReport, type Report } from "./reports";
 import {
 	emptyProgress,
@@ -319,14 +320,16 @@ export function openWorkspace(dir: string | undefined) {
 
 	/** Files that could not be read and are missing from the lists. */
 	const problems = (): FileProblem[] => [
-		...[STORY_BANK, ...Object.values(TABLES).flat()].flatMap((path) => {
-			try {
-				read(path);
-				return [];
-			} catch (e) {
-				return [{ path, reason: reasonOf(e) }];
-			}
-		}),
+		...[STORY_BANK, QUESTION_BANK, ...Object.values(TABLES).flat()].flatMap(
+			(path) => {
+				try {
+					read(path);
+					return [];
+				} catch (e) {
+					return [{ path, reason: reasonOf(e) }];
+				}
+			},
+		),
 		...scanPrep().problems,
 		...sessions().problems,
 		...decks().problems,

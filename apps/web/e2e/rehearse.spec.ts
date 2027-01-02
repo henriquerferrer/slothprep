@@ -57,6 +57,7 @@ test("a company plan is made, kept and practised from", async ({
 		hasText: "How do you decide what to measure first?",
 	});
 	await expect(made).toContainText("Inferred");
+	await expect(made).toContainText("Tests ownership");
 	await made.getByText("What a good answer has").click();
 	await expect(made).toContainText("Starts from a decision");
 	await fits(page);
@@ -136,6 +137,7 @@ test("a cold question leaves the choice of story to you", async ({
 		.getByLabel("Tell it")
 		.fill(`${FULL} I designed the original queue.`);
 	await expect(page.getByRole("button", { name: "Check it" })).toBeDisabled();
+	// The stand-in finds "Saying no to the rewrite" closest to a conflict only.
 	await page
 		.getByLabel("Which story is this?")
 		.selectOption({ label: "Saying no to the rewrite" });
@@ -151,4 +153,21 @@ test("a story that is gone says so", async ({ page }) => {
 	await page.goto("/rehearse?story=never-written&mode=recall&n=3");
 	await expect(page.getByText("is not in your bank any more")).toBeVisible();
 	await fits(page);
+});
+
+test("a cold question names a story that is closer to it", async ({ page }) => {
+	// Which question comes depends on the number, so look for the right one.
+	for (let n = 0; n < 40; n++) {
+		await page.goto(`/rehearse?mode=cold&n=${n}`);
+		const asked = await page.getByRole("heading", { level: 1 }).textContent();
+		if (/conflict|disagree/i.test(asked ?? "")) break;
+	}
+	await page.getByLabel("Tell it").fill(FULL);
+	await page
+		.getByLabel("Which story is this?")
+		.selectOption({ label: "Six weeks to a pilot" });
+	await page.getByRole("button", { name: "Check it" }).click();
+	await expect(page.getByRole("region", { name: "How it went" })).toContainText(
+		"“Saying no to the rewrite” may be closer to this question.",
+	);
 });

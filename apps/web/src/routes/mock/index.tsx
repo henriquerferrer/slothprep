@@ -1,5 +1,5 @@
 import { longDate } from "@slothprep/core/dates";
-import { ROUNDS, type Round } from "@slothprep/core/sessions";
+import { ROUNDS, type Round, RoundSchema } from "@slothprep/core/sessions";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
@@ -21,6 +21,7 @@ export const Route = createFileRoute("/mock/")({
 	validateSearch: z.object({
 		/** Company slug to start with. */
 		company: z.string().optional().catch(undefined),
+		round: RoundSchema.optional().catch(undefined),
 		/** A question the interviewer should open with. */
 		ask: z.string().max(1000).optional().catch(undefined),
 	}),
@@ -43,7 +44,7 @@ export const ROUND_LABEL: Record<Round, string> = {
 };
 
 function SetupPage() {
-	const { company, ask } = Route.useSearch();
+	const { company, ask, round } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const { data } = useSuspenseQuery(setupQuery);
 	const last = useRemembered("mock-delivery");
@@ -125,7 +126,11 @@ function SetupPage() {
 					</select>
 				</Field>
 				<Field label="Round">
-					<select name="round" defaultValue="behavioral" className={inputClass}>
+					<select
+						name="round"
+						defaultValue={round ?? "behavioral"}
+						className={inputClass}
+					>
 						{ROUNDS.map((r) => (
 							<option key={r} value={r}>
 								{ROUND_LABEL[r]}
@@ -212,6 +217,9 @@ function SetupPage() {
 					<Button type="submit" disabled={start.isPending}>
 						Start the interview
 					</Button>
+					<Link to="/questions" className={buttonClass({ variant: "plain" })}>
+						Questions you were asked
+					</Link>
 					<Link to="/mock/names" className={buttonClass({ variant: "plain" })}>
 						{data.names === 0
 							? "Names you must not say"

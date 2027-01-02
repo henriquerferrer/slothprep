@@ -2,9 +2,11 @@ import { longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
+import { BankList } from "#/components/bank-list";
 import { Markdown } from "#/components/markdown";
 import { NotFound } from "#/components/not-found";
 import { CompanyPlan } from "#/components/plan";
+import { PractiseFor } from "#/components/practise-for";
 import { Empty, PageHeader, Section, statusTone, Tag } from "#/components/ui";
 import { pageTitle, sentence } from "#/lib/page";
 import { planQuery } from "#/server/plans";
@@ -63,6 +65,15 @@ function CompanyPage() {
 									{i.at ? longDate(i.at) : i.when || "No date yet"}
 									{i.status && <Tag>{i.status}</Tag>}
 								</span>
+								{i.open && (
+									<div className="w-full pt-1">
+										<PractiseFor
+											text={`${i.round}. ${i.notes}`}
+											slug={slug}
+											name={i.round || "this interview"}
+										/>
+									</div>
+								)}
 							</li>
 						))}
 					</ul>
@@ -130,14 +141,25 @@ function CompanyPage() {
 										</ul>
 									)}
 									{r.prepare && (
-										<p className="text-muted-foreground">
+										<p className="pb-3 text-muted-foreground">
 											Prepare: {r.prepare}
 										</p>
 									)}
+									<PractiseFor
+										text={`${r.title}. ${r.evaluates ?? ""}`}
+										slug={slug}
+										name={r.title}
+									/>
 								</div>
 							</li>
 						))}
 					</ol>
+				</Section>
+			)}
+
+			{c.asked.length > 0 && (
+				<Section title="Asked before">
+					<BankList questions={c.asked.map((q) => ({ ...q, slug }))} />
 				</Section>
 			)}
 

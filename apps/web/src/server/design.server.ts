@@ -65,6 +65,7 @@ export function startDesign(given: {
 	problem: string | null;
 	own: { title: string; text: string };
 	slug: string | null;
+	ask: string;
 }): string {
 	const problem =
 		given.problem === null
@@ -78,6 +79,7 @@ export function startDesign(given: {
 		problem: { title: problem.title, text: problem.text },
 		company: entry?.company ?? "",
 		role: entry?.role ?? "",
+		ask: given.ask,
 	}).id;
 }
 

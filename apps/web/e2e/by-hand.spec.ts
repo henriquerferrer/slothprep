@@ -73,7 +73,16 @@ test("the weakest point of a design is practised with a design", async ({
 		await page.goto("/");
 		const link = page.getByRole("link", { name: /How does the queue keep/ });
 		await expect(link).toContainText("system design");
-		await expect(link).toHaveAttribute("href", "/design");
+		await link.click();
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+			"System design",
+		);
+		// It is there while choosing and while designing.
+		const question = page.getByText("How does the queue keep its order?");
+		await expect(question).toBeVisible();
+		await page.getByRole("button", { name: "Start the design" }).click();
+		await expect(page).toHaveURL(/\/design\/[0-9a-f-]{36}$/);
+		await expect(question).toBeVisible();
 	} finally {
 		writeFileSync(file, good);
 	}
@@ -520,4 +529,96 @@ test("a problem that could not be saved stays in the form", async ({
 	expect(saved["problem:word-ladder-two"].history).toMatchObject([
 		{ solved: "no", seconds: 3000, rating: "again" },
 	]);
+});
+
+test("a drill that is due with an assistant starts with one", async ({
+	page,
+}, info) => {
+	const file = progressFile(info.project.name);
+	const good = readFileSync(file, "utf8");
+	const progress = JSON.parse(good);
+	const [some] = Object.values<{ kind: string }>(progress.items);
+	progress.items["assisted:rate-limiter"] = {
+		...some,
+		kind: "assisted",
+		title: "Rate limiter, again",
+	};
+	progress.items["assisted:kv-store"] = {
+		...progress.items["assisted:rate-limiter"],
+		title: "Key-value store",
+	};
+	writeFileSync(file, JSON.stringify(progress));
+	try {
+		await page.goto("/");
+		await expect(
+			page.getByRole("link", { name: /Rate limiter, again/ }),
+		).toHaveAttribute("href", "/drills/rate-limiter?with=assistant");
+		// The list of drills knows it too, unless it is due alone as well.
+		await page.goto("/drills");
+		await expect(
+			page.getByRole("link", { name: /^Key-value store/ }),
+		).toHaveAttribute("href", "/drills/kv-store?with=assistant");
+		// Nothing is open on this one, which only tests in this file use.
+		await page.goto("/drills/cache?with=assistant");
+		await expect(
+			page.getByText("You came to do this one with an assistant."),
+		).toBeVisible();
+		// The main button is the last one.
+		await expect(
+			page.getByRole("button", { name: /^Start/ }).last(),
+		).toHaveText("Start with an assistant");
+	} finally {
+		writeFileSync(file, good);
+	}
+});
+
+test("a talk that could not be scheduled is scheduled later", async ({
+	page,
+}, info) => {
+	const file = progressFile(info.project.name);
+	const good = readFileSync(file, "utf8");
+	await page.goto("/present/moving-parcels-without-losing-any");
+	for (const name of [
+		"Questions in the middle of it",
+		"Questions at the end",
+	]) {
+		await page.getByRole("group", { name }).getByLabel("None").check();
+	}
+	await page.getByRole("button", { name: "Go to the first slide" }).click();
+	await page.getByRole("button", { name: "Type instead" }).click();
+	await page.getByLabel("What you say to this slide").fill("Hello, all.");
+	writeFileSync(file, "{ broken");
+	try {
+		await page.getByRole("button", { name: "End the talk here" }).click();
+		await expect(
+			page.getByText("Parcels are not lost any more."),
+		).toBeVisible();
+		await expect(page.getByRole("alert")).toContainText(
+			"progress.json is damaged",
+		);
+	} finally {
+		writeFileSync(file, good);
+	}
+	await page.reload();
+	await expect(page.getByText(/^Comes back on/)).toBeVisible();
+	await expect(page.getByRole("alert")).toHaveCount(0);
+	expect(
+		items(info.project.name)["talk:moving-parcels-without-losing-any"].history,
+	).toHaveLength(1);
+});
+
+test("a file that cannot be read does not hide what is due", async ({
+	page,
+}) => {
+	const file = at("interview-prep/retracted-claims.md");
+	const good = readFileSync(file);
+	writeFileSync(file, LATIN1);
+	try {
+		await page.goto("/");
+		await expect(
+			page.getByRole("region", { name: "Are you ready?" }),
+		).toBeVisible();
+	} finally {
+		writeFileSync(file, good);
+	}
 });

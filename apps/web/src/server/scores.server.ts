@@ -13,6 +13,7 @@ import {
 	sessionFileName,
 } from "@slothprep/core/sessions";
 import { env } from "#/env";
+import { markBank } from "./bank.server";
 import { confidentialNames } from "./mock.server";
 import { workspace } from "./open.server";
 
@@ -77,7 +78,16 @@ export function startScoring(id: string): void {
 		});
 	};
 	grade()
-		.then((score) => workspace().write(scorePath(id), serializeScore(score)))
+		.then((score) => {
+			workspace().write(scorePath(id), serializeScore(score));
+			try {
+				markBank(session, score);
+			} catch (e) {
+				throw new Error(
+					`The score is there, but your question bank could not be updated. ${message(e)}`,
+				);
+			}
+		})
 		.catch((e) => {
 			failed.set(id, message(e));
 		})

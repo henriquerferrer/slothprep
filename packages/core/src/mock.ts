@@ -389,6 +389,11 @@ export function openMocks(
 export function toSession(mock: Mock): Session {
 	const turns = mock.turns.filter((t) => t.answer !== null);
 	const spoken = turns.filter((t) => t.spoken).length;
+	// The same count by which the interviewer was told what to ask.
+	let asked = 0;
+	const planned = turns.map((t) =>
+		t.kind === "question" ? (mock.setup.focus[asked++] ?? null) : null,
+	);
 	return {
 		company: mock.setup.company || "practice",
 		role: mock.setup.role,
@@ -400,6 +405,7 @@ export function toSession(mock: Mock): Session {
 		delivery:
 			spoken === 0 ? "typed" : spoken === turns.length ? "spoken" : "mixed",
 		answer_seconds: turns.map((t) => t.seconds ?? 0),
+		...(planned.some((p) => p !== null) && { planned }),
 		notes: "",
 		turns: turns.map((t) => ({
 			question: t.question,

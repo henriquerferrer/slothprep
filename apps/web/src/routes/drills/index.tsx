@@ -1,23 +1,33 @@
 import { localDay, longDate } from "@slothprep/core/dates";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { z } from "zod";
 import { buttonClass, PageHeader, Tag } from "#/components/ui";
 import { pageTitle } from "#/lib/page";
 import { drillsQuery } from "#/server/drills";
 
 export const Route = createFileRoute("/drills/")({
+	validateSearch: z.object({
+		/** For an interview that allows one. */
+		with: z.literal("assistant").optional().catch(undefined),
+	}),
 	loader: ({ context }) => context.queryClient.ensureQueryData(drillsQuery),
 	head: () => pageTitle("Drills"),
 	component: DrillsPage,
 });
 
 function DrillsPage() {
+	const assisted = Route.useSearch().with === "assistant";
 	const { data } = useSuspenseQuery(drillsQuery);
 	return (
 		<>
 			<PageHeader
 				title="Drills"
-				lead="Build something in stages, against the clock, with tests you cannot see. No code completion, as in the room."
+				lead={
+					assisted
+						? "Choose one to do with an assistant. It proposes changes, and you decide."
+						: "Build something in stages, against the clock, with tests you cannot see. No code completion, as in the room."
+				}
 				actions={
 					<Link
 						to="/drills/problems"
@@ -33,6 +43,11 @@ function DrillsPage() {
 						<Link
 							to="/drills/$id"
 							params={{ id: d.id }}
+							search={
+								assisted || (d.dueAssisted && !d.due)
+									? { with: "assistant" }
+									: {}
+							}
 							className="grid gap-x-8 gap-y-2 py-4 hover:bg-lichen/50 sm:grid-cols-[1fr_auto] sm:items-center"
 						>
 							<span>

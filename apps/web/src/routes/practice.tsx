@@ -14,6 +14,11 @@ const WAYS = [
 		text: "An interviewer asks, one question at a time, and follows up.",
 	},
 	{
+		to: "/questions",
+		title: "Questions you were asked",
+		text: "What went worst comes first, to be asked again.",
+	},
+	{
 		to: "/rehearse",
 		title: "Rehearse a story",
 		text: "Tell it from memory, in one minute, or against a sceptic.",

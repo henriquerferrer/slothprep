@@ -7,13 +7,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { content, makesClaim } from "./claims";
+import { claimedIn, content, makesClaim } from "./claims";
 import { askJson } from "./claude";
 import { CELLS, type Slide, shownLines, shownText } from "./deck";
 import { measureAnswer, speakingSeconds, total, wordsOf } from "./measure";
 import { type Amount, numbersIn, withPlainNumbers } from "./numbers";
 import { checkedText, verifyQuote } from "./quotes";
-import type { RatingName } from "./schedule";
+import { type Progress, type RatingName, record } from "./schedule";
 import { type TalkPart, TalkPartSchema } from "./talk-setup";
 
 export { interruptAfter, type TalkPart } from "./talk-setup";
@@ -233,11 +233,29 @@ function sameThing(shown: string, a: Figure, said: string, b: Figure) {
 	return shared > 0 && shared >= about.length / 3;
 }
 
-const PER =
-	/^[^.,;]*?\b(?:an?|per|each|every)\s+(second|minute|hour|day|week|month|year)\b/i;
-/** "week" in "10 hours a week". */
-const perOf = (clause: string, n: Amount) =>
-	PER.exec(clause.slice(n.index + n.raw.length))?.[1]?.toLowerCase();
+const PERIOD = "(second|minute|hour|day|week|month|year)";
+const PER = new RegExp(
+	`^[^.,;]*?(?:(?:\\b(?:an?|per|each|every)\\s+|/\\s*)${PERIOD}\\b|\\b(hour|dai|week|month|year)ly\\b|\\b(total|altogether|overall)\\b)`,
+	"i",
+);
+/** "Every week we save 10 hours." */
+const PER_BEFORE = new RegExp(
+	`\\b(?:(?:per|each|every)\\s+${PERIOD}|(hour|dai|week|month|year)ly|(total|altogether|overall))\\b`,
+	"i",
+);
+/** "week" in "10 hours a week" and in "10 hours weekly", or that it is a total. */
+function perOf(clause: string, n: Amount): string | undefined {
+	const m =
+		PER.exec(clause.slice(n.index + n.raw.length)) ??
+		PER_BEFORE.exec(clause.slice(0, n.index));
+	return m?.slice(1).find(Boolean)?.toLowerCase().replace("dai", "day");
+}
+/**
+ * "Ten hours" may be short for the ten hours a week on the slide. But so many a
+ * month says nothing about a total.
+ */
+const samePeriod = (shown: string | undefined, said: string | undefined) =>
+	said === undefined || said === shown;
 
 const NOT = /\b(?:not|never|still|remaining|rest|left|others?)\b|n['’]t\b/i;
 /** What is left over: 0.5% lost, 99.5% arrived. */
@@ -307,8 +325,7 @@ function conflictsOf(slide: Slide, said: string) {
 						n.unit === a.unit &&
 						!fits(a, line, n, part) &&
 						!everyNumber.some((e) => same(e, n)) &&
-						(perOf(line, a) ?? perOf(part, n)) ===
-							(perOf(part, n) ?? perOf(line, a)) &&
+						samePeriod(perOf(line, a), perOf(part, n)) &&
 						sameThing(line, a, part, n),
 				);
 				return b ? [{ value: b.value, part }] : [];
@@ -666,3 +683,62 @@ export function openTalks(stateDir: string) {
 	};
 }
 export type Talks = ReturnType<typeof openTalks>;
+
+/** What the user must not say. */
+export interface NotToSay {
+	retracted: readonly string[];
+	names: readonly string[];
+}
+
+/** Everything about a talk that is worked out anew each time it is shown. */
+export function talkFacts(talk: Talk, { retracted, names }: NotToSay) {
+	const said = talk.parts.map((p) => p.text).join("\n");
+	return {
+		delivery: analyseDelivery(talk.slides, talk.parts, talk),
+		claims: retracted.filter((c) => claimedIn(said, c)),
+		names: measureAnswer(said, { seconds: 0, names }).names,
+	};
+}
+
+export const talkKey = (talk: Pick<Talk, "deck">) => `talk:${talk.deck}`;
+
+/**
+ * Counts reviewed talks that are not counted yet. A talk is reviewed once, so
+ * there is nothing to do for the others, and this runs on every page.
+ */
+export function countTalks(
+	before: Progress,
+	talks: readonly Talk[],
+	/** Read from files, so only asked when there is something to count. */
+	notToSay: () => NotToSay,
+): Progress {
+	const counted = (talk: Talk) =>
+		before.items[talkKey(talk)]?.history.some((h) => h.ref === talk.id);
+	const open = talks
+		.filter((t) => t.review && !counted(t))
+		.sort((a, b) => a.at.localeCompare(b.at));
+	if (open.length === 0) return before;
+	const not = notToSay();
+	return open.reduce((p, talk) => {
+		if (!talk.review) return p;
+		const { delivery, ...said } = talkFacts(talk, not);
+		const key = talkKey(talk);
+		const item = p.items[key];
+		const newer = item?.history.some((h) => h.at > talk.at);
+		return record(
+			p,
+			{
+				key,
+				kind: "talk",
+				title: newer ? (item?.title ?? talk.title) : talk.title,
+			},
+			{
+				ref: talk.id,
+				at: talk.at,
+				rating: rateTalk(delivery, talk.review, said),
+				seconds: delivery.seconds,
+				limit: delivery.limit,
+			},
+		);
+	}, before);
+}

@@ -318,6 +318,25 @@ describe("toSession", () => {
 		expect(await given(false)).toBe("typed");
 	});
 
+	it("remembers which planned question each one was", async () => {
+		const m = mocks();
+		const { id } = m.start(
+			{ ...setup, questions: 2, focus: ["Why us?", "Why now?"] },
+			"B",
+		);
+		replies = [
+			Q("So, what brings you to us?"),
+			"[follow-up]\nWhy is that?",
+			Q("Something else?"),
+		];
+		for (let i = 0; i < 3; i++) {
+			await m.next(id);
+			m.answer(id, "My answer.", 10);
+		}
+		const back = parseSession(serializeSession(toSession(m.finish(id))));
+		expect(back.planned).toEqual(["Why us?", null, "Why now?"]);
+	});
+
 	it("writes what was said in the format core reads", async () => {
 		const m = mocks();
 		const { id } = m.start(setup, "B");

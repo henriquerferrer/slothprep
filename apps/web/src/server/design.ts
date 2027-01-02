@@ -22,6 +22,8 @@ export const startDesign = createServerFn({ method: "POST" })
 					text: z.string().trim().max(5000),
 				}),
 				slug: z.string().max(300).nullable(),
+				/** To have an answer to this time. */
+				ask: z.string().max(1000),
 			})
 			.refine((d) => d.problem !== null || (d.own.title && d.own.text), {
 				message: "Give your problem a name and a text.",

@@ -580,3 +580,32 @@ test("a spoken talk knows what was said to which slide", async ({
 		parts.find((p: { question: string }) => p.question).seconds,
 	).toBeGreaterThan(0);
 });
+
+test("leaving in the middle of a spoken talk keeps what was said", async ({
+	page,
+}) => {
+	await page.goto("/present/moving-parcels-without-losing-any");
+	for (const name of [
+		"Questions in the middle of it",
+		"Questions at the end",
+	]) {
+		await page.getByRole("group", { name }).getByLabel("None").check();
+	}
+	await page.getByRole("button", { name: "Go to the first slide" }).click();
+	await page.getByRole("button", { name: "Start talking" }).click();
+	await expect(listening(page)).toBeVisible();
+	// Long enough for the first words and too short for the last ones.
+	await page.waitForTimeout(500);
+	await page.getByRole("link", { name: "Stories" }).first().click();
+	await expect(question(page)).toContainText("tories");
+	await page.goto("/present");
+	await page
+		.getByRole("region", { name: "Not finished" })
+		.getByRole("link")
+		.click();
+	await page.getByRole("button", { name: "End the talk here" }).click();
+	await expect(page).toHaveURL(/\/present\/report\//);
+	await page.locator("summary").filter({ hasText: "Moving parcels" }).click();
+	// The rest only comes once the microphone is asked to stop.
+	await expect(page.getByText(/and I led it\.$/).first()).toBeVisible();
+});

@@ -86,6 +86,16 @@ describe("readiness", () => {
 		expect(state(p, "stories")).toMatchObject({ have: 1 });
 	});
 
+	it("says everything that a criterion asks for", () => {
+		const label = (id: string) => state(emptyProgress(), id)?.label;
+		expect(label("design")).toBe(
+			"One system design finished in 45 minutes and judged a hire, with medium or high confidence",
+		);
+		expect(label("stories")).toBe(
+			"Six stories told in two minutes each, answering what was asked and true to what you wrote",
+		);
+	});
+
 	it("design: one finished in 45 minutes", () => {
 		let p = add(emptyProgress(), "design", "a", { seconds: 2701 });
 		expect(state(p, "design")?.state).toBe("not-yet");

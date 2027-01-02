@@ -1,0 +1,84 @@
+## A. Code
+
+### A1. Saving a deck silently overwrites a change made elsewhere
+- **Severity:** high. **Lens:** data-integrity, concurrency. **Reproduced.**
+- **Where:** `apps/web/src/routes/present/$id/index.tsx:57`, with `components/present/deck-form.tsx:22`
+- **Steps:**
+  1. Open a deck, press "Edit the text" and type something.
+  2. Change the same deck in a second tab and save.
+  3. Return to the first tab and press "Save the changes".
+- **Observed:** The second tab's change is gone from the file, with no message. When the tab becomes visible again, the deck is fetched anew. `before: deck.text` then holds the new file while the box still holds the old text, so the "changed since it was opened" check passes. Without that fetch, the check does refuse.
+- **Expected:** The form keeps the text it was opened with, as the story editor does on purpose (`EditStory`), and refuses.
+
+### A2. A talk whose result could not be written never counts
+- **Severity:** medium. **Lens:** data-integrity.
+- **Where:** `apps/web/src/server/talks.server.ts:129`. Compare `progress.server.ts`, which counts drills and scores again on every read.
+- **Steps:**
+  1. Damage `progress.json`.
+  2. Give a talk and wait for the review.
+  3. Remove the file, as the message advises ("rename it to start again").
+  4. Open the report and Today.
+- **Observed:**
+  - The talk is not in the new `progress.json`. The report still shows the old error and has no "Comes back on".
+  - There is no way to retry, because "Review this talk" only appears while there is no review.
+  - Read only: every earlier talk is lost from the schedule the same way, although all are in `.slothprep/talks/`.
+- **Expected:** Reviewed talks are counted again on reading, like attempts and scores.
+- **Reproduced**, except where marked.
+
+### A3. "About five million a month" is called a contradiction of "3 months"
+- **Severity:** medium. **Lens:** correctness. **Reproduced** with the fixture deck.
+- **Where:** `packages/core/src/presentation.ts:188` (`counted`) and `:209` (`sameThing`)
+- **Steps:** On slide 4 ("14 million messages in the first 3 months") say: "Fourteen million messages went through. That is about five million a month."
+- **Observed:** "Slide 4 shows “3 months”. You said “That is about five million a month”." The headline drops from "Good, with something to polish" to "Not there yet", so the deck comes back sooner. "Almost five million every month" and "150 thousand a day" were not flagged.
+- **Expected:** A rate ("a month", "per month") is not a number of months. The code itself says a wrong accusation is worse than a miss.
+
+### A4. Nothing tests that a deck changed elsewhere is protected
+- **Severity:** low. **Lens:** test-integrity. **Reproduced.**
+- **Where:** `apps/web/src/server/talks.server.ts:77`
+- **Steps:** Remove the line `expected: id === null ? null : before`, build, and run `present.spec.ts`.
+- **Observed:** All 12 tests pass.
+- **Expected:** A test fails. It would also have found A1.
+
+## C. Against the design
+
+### C1. What a question tests is not shown
+- **Sentence:** "likely questions each with what it tests, strong and weak anchors and a follow-up ladder"
+- **Exists:** Strong, weak and follow-ups are on the company page. Claude returns a competency for each question, and it is checked and saved in the plan file.
+- **Missing:** The page never shows it (`components/plan.tsx:137` does not know the field).
+
+### C2. The question bank is not used
+- **Sentence:** "In career-ops (`$CAREER_OPS_DIR/interview-prep/`): `story-bank.md`, `question-bank.md`, …"
+- **Exists:** The file is in the fixture, and its name is on a list of files that are not company pages.
+- **Missing:** Nothing reads, shows or writes it.
+
+### C3. The career-ops scripts to reuse are not used
+- **Sentence:** "Scripts: `match-star.mjs` (best story for a question), `story-provenance-check.mjs` (story figures vs the CV), `weekly-digest.mjs`", under "reuse, don't rebuild"
+- **Exists:** Claude names a story for each question in a plan. A story's provenance line is read from the file.
+- **Missing:** No script is called. The provenance line is not shown, and nothing says when a figure in a story is not backed by the CV.
+
+### C4. Companies do not link to exercises
+- **Sentence:** "links between a company's report, prep file, exercises and sessions"
+- **Exists:** Report, prep file, stories and sessions are on the page. Questions in a plan lead to a mock interview.
+- **Missing:** No way from a company to a drill, design or presentation. The fixture company with a system design interview coming up offers only "Make a plan", a story and the job posting.
+
+### C5. The design score has no known cases
+- **Sentence:** "`evals/` holds fixed fictional transcripts with known grades; the grader is re-run against them whenever prompts change."
+- **Exists:** Six transcripts, five behavioral and one technical.
+- **Missing:** None is a system design, although the same grader now scores designs with six dimensions of its own.
+
+## What held up
+
+- **Core tests:** all 802 pass.
+- **Breakages:** 17 deliberate ones, 13 in core and 4 in the web server.
+  - 13 were caught, including ending an attempt, double logging, step order, taken-back claims, separate counting of assisted drills, and scoring a finished design.
+  - Of the 4 that passed, one is A4. Two changed nothing that can be seen. The fourth, a much longer silence limit for designs, is only loosely tested: the test uses gaps of twelve hours.
+- **Requests:** another origin, a cross-site request and an unknown host all got 403.
+- **Claude:** the logged call has no tools, settings or servers.
+- **Logs:** the server log held no file contents.
+- **career-ops:** after all flows, only files inside `interview-prep/` differed from the fixture.
+- **Restart:** killing the server during a design review kept the text and offered to send it again.
+- **Old files:** an attempt written without the new `assisted` field opens and counts as a drill done alone.
+- **Full passes with the stub:** typed talks without panel questions, a five-step design with its score, history and schedule, and an assisted drill with its review.
+- **Layout:** 14 pages at 320, 390, 820 and 1280, light and dark. Nothing scrolled sideways. No control was under 44px at 320, 390 and 1280 in light.
+- **Accessibility:** axe found nothing on the pages of F5, Today, Practice and History, in light and dark at 1280.
+- **Not tested:** the real Claude, real speech, and talking aloud in Present.

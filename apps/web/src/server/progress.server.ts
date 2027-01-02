@@ -4,6 +4,7 @@ import { drillRoom } from "./drills.server";
 import { workspace } from "./open.server";
 import { reviewedPoor } from "./reviews.server";
 import { scores } from "./scores.server";
+import { withTalks } from "./talks.server";
 
 const message = (e: unknown) =>
 	e instanceof Error ? e.message : "Progress could not be saved.";
@@ -14,7 +15,7 @@ function withAttempts(before: Progress): Progress {
 }
 
 /**
- * Progress with every drill and score so far counted in. Counting happens on
+ * Progress with every drill, score and talk so far counted in. Counting happens on
  * reading, so an attempt that could not be saved, or was made before career-ops
  * was connected, is picked up the next time anyone looks. Attempts are safe in
  * their own files either way, so a problem is returned and not thrown.
@@ -29,7 +30,7 @@ export function readProgress(): {
 		if (!progress) return { progress, problem: problem.reason };
 		const { scored, unreadable } = scores();
 		const count = (p: Progress) =>
-			countScores(withAttempts(p), scored, unreadable);
+			withTalks(countScores(withAttempts(p), scored, unreadable));
 		const counted = count(progress);
 		if (counted === progress) return { progress, problem: null };
 		try {

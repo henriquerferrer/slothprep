@@ -64,6 +64,7 @@ test("a finished mock is scored and its weakest point comes back", async ({
 
 	const next = page.getByRole("region", { name: "Practise next" });
 	await expect(next).toContainText(/Comes back on|It is due now/);
+	await expect(next).toContainText(/evidence and results\. A new question/i);
 	await next.getByRole("link", { name: "Practise it now" }).click();
 	await expect(page.getByLabel("Questions it must ask")).toHaveValue(
 		/Which result are you most sure of/,
@@ -212,4 +213,84 @@ test("an import can leave out labels that are not people, and never takes over a
 	expect(
 		parseSession(read(info.project.name, `${taken}-2.md`)).turns[0]?.answer,
 	).toBe("Two things.\nLatency: it was fine.");
+});
+
+test("a question from the bank is asked again, and its mark changes", async ({
+	page,
+}, info) => {
+	// The test below adds a part for another company.
+	const bank = () =>
+		readFileSync(
+			join(careerOpsDir(info.project.name), "interview-prep/question-bank.md"),
+			"utf8",
+		).split("\n## Halcyon")[0] ?? "";
+	const lost = "How do you know that no parcel update got lost?";
+	const lines = bank().match(/^- /gm)?.length ?? 0;
+	await page.goto("/questions");
+	const asked = page.getByRole("region", { name: "Northwind Robotics" });
+	// What went worst comes first.
+	await expect(asked.getByRole("listitem").first()).toContainText(lost);
+	await asked
+		.getByRole("listitem")
+		.filter({ hasText: lost })
+		.getByRole("link", { name: /^Practise/ })
+		.click();
+	await expect(page.getByLabel("Company")).toHaveValue(
+		"northwind-robotics-senior-platform-engineer",
+	);
+	await page.getByRole("button", { name: "Start the interview" }).click();
+	// The stand-in asks something else, as Claude may with its own words.
+	const answer = page.getByLabel("Your answer");
+	await expect(answer).toBeEnabled();
+	await answer.fill("I would count on both sides first.");
+	await page.getByRole("button", { name: "Send answer" }).click();
+	await expect(answer).toHaveValue("");
+	await page.getByRole("button", { name: "End the interview" }).click();
+	await page.getByRole("button", { name: "End it now" }).click();
+	await expect(page.getByRole("region", { name: "Score" })).toContainText(
+		"No hire",
+	);
+	// The stub calls the first answer thin. The user's note stays.
+	expect(bank()).toContain(`- 🟡 ${lost} — skipped the counting step`);
+	// A question of a mock interview is not one that was really asked.
+	expect(bank().match(/^- /gm)).toHaveLength(lines);
+
+	await page.goto("/companies/northwind-robotics-senior-platform-engineer");
+	await expect(
+		page.getByRole("region", { name: "Asked before" }),
+	).toContainText(lost);
+});
+
+test("of a real interview only the questions go into the bank", async ({
+	page,
+}, info) => {
+	const file = join(
+		careerOpsDir(info.project.name),
+		"interview-prep/question-bank.md",
+	);
+	await page.goto("/history");
+	await page.getByRole("link", { name: "Import a transcript" }).click();
+	await page
+		.getByLabel("Transcript")
+		.fill(
+			"Dana: Hi Sam, great to meet you. Can you hear me all right?\nSam: Yes, very well.\nDana: Perfect. I run the platform group, twelve people. Why did you leave your last job?\nSam: I wanted a smaller team.\nDana: Okay, that makes sense, thank you.\nSam: Thanks.",
+		);
+	await page
+		.getByRole("combobox", { name: "Company" })
+		.selectOption({ label: "Halcyon Health, Staff Engineer" });
+	await page.getByLabel("Round").selectOption("screen");
+	await page.getByLabel("Date").fill("2026-12-27");
+	await page.getByLabel("A real interview").check();
+	await page.getByRole("radio", { name: /^Sam/ }).check();
+	await page.getByRole("button", { name: "Import and score" }).click();
+	await expect(page.getByRole("region", { name: "Score" })).toContainText(
+		"No hire",
+	);
+	const bank = readFileSync(file, "utf8");
+	expect(bank).toMatch(
+		/## Halcyon Health\n\n- \S+ Why did you leave your last job\?[^\n]*\n$/,
+	);
+	expect(bank).not.toContain("Dana");
+	expect(bank).not.toContain("hear me");
+	expect(bank).not.toContain("makes sense");
 });

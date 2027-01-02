@@ -148,6 +148,9 @@ function TalkReport({ talk }: { talk: Report }) {
 									claim you took back.
 								</p>
 							)}
+							{talk.progressProblem && (
+								<ErrorNote>{talk.progressProblem}</ErrorNote>
+							)}
 							{talk.due && <p>Comes back on {longDate(talk.due)}.</p>}
 						</>
 					)}

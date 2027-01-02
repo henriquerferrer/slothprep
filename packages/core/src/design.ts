@@ -41,6 +41,8 @@ export const DesignSchema = z.object({
 	problem: z.object({ title: z.string().min(1), text: z.string().min(1) }),
 	company: z.string(),
 	role: z.string(),
+	/** A question from an earlier design to have an answer to this time. */
+	ask: z.string().default(""),
 	startedAt: z.iso.datetime(),
 	finishedAt: z.iso.datetime().nullable(),
 	/** The session file it was saved as. */
@@ -165,7 +167,12 @@ export function openDesigns(
 				.flatMap((f) => get(f.slice(0, -5)) ?? [])
 				.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 		},
-		start(given: { problem: Problem; company: string; role: string }): Design {
+		start(given: {
+			problem: Problem;
+			company: string;
+			role: string;
+			ask?: string;
+		}): Design {
 			return put(
 				DesignSchema.parse({
 					...given,

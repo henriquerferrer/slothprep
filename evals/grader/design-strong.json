@@ -1,0 +1,84 @@
+{
+	"about": "A system design whose numbers decide it, with failures thought through. A clear hire.",
+	"expect": {
+		"call": "hire",
+		"levels": {
+			"scope": [3, 4],
+			"model": [3, 4],
+			"architecture": [3, 4],
+			"depth": [3, 4],
+			"trade-offs": [3, 4],
+			"failure": [3, 4]
+		},
+		"answers": {
+			"1": ["strong", "solid"],
+			"7": ["strong", "solid"],
+			"9": ["strong", "solid"]
+		}
+	},
+	"briefing": "## The role\n\nSenior platform engineer at a parcel company. Owns the event pipeline and the services customers connect to.",
+	"session": {
+		"company": "practice",
+		"role": "Senior Platform Engineer",
+		"round": "system-design",
+		"date": "2026-12-28",
+		"source": "practice",
+		"design": "Webhook delivery",
+		"questions": 5,
+		"delivery": "typed",
+		"answer_seconds": [290, 40, 260, 35, 300, 50, 780, 70, 820, 80],
+		"notes": "",
+		"turns": [
+			{
+				"question": "Design a service that tells customers' servers about events. Customers register an address; every event has to arrive there, even when their server is down for an hour.\n\nRequirements. What does it have to do, what not, and how large is it?",
+				"competencies": [],
+				"answer": "In: register an address with a secret, send every event at least once, retry for at least an hour, let the customer see and resend failures. Out: fan-out to email or apps, changing events for a customer, strict order across all events.\nSize: 5,000 customers, 20 million events a day, which is about 230 a second and maybe 2,000 at peak. An event is about 2 KB, so 40 GB a day. First attempt within 5 seconds for 99% of events. We keep events for 7 days so that an outage over a weekend can be repaired. An accepted event may never be lost; it may arrive twice."
+			},
+			{
+				"question": "What may never happen, whatever else goes wrong?",
+				"competencies": [],
+				"answer": "An accepted event may never be lost. Late or double is bad, lost is worse, so we answer 202 only after the write."
+			},
+			{
+				"question": "Entities. Which things does it store, and how do they belong together?",
+				"competencies": [],
+				"answer": "Endpoint: id, customer, url, secret, event types, state (active, paused). Event: id, customer, type, body, created_at, kept 7 days, partitioned by day so old days are dropped and not deleted row by row. Delivery: event id + endpoint id as the key, state, attempt count, next_attempt_at, last status. Index on next_attempt_at only for deliveries that are still open, otherwise the table of finished ones, 20 million a day, makes every poll slow."
+			},
+			{
+				"question": "What tells a customer's server that it has seen an event already?",
+				"competencies": [],
+				"answer": "The event id in the header. It stays the same over all attempts, and the docs tell them to store it for 7 days."
+			},
+			{
+				"question": "API. How does the outside talk to it?",
+				"competencies": [],
+				"answer": "POST /endpoints {url, types} returns the secret once. POST /events with an Idempotency-Key from the producing service: the same key returns the same event id and does not create a second one. GET /deliveries?state=failed&after=cursor. POST /deliveries/{id}/retry.\nWhat we send: POST to their address with the event id, a timestamp and an HMAC over timestamp and body, so that a copied request cannot be replayed after five minutes. Any 2xx within 10 seconds is a success."
+			},
+			{
+				"question": "How does a customer find out what they missed?",
+				"competencies": [],
+				"answer": "GET /deliveries?state=failed, and after three days of failures an email to the contact of the endpoint. They can resend a whole time range."
+			},
+			{
+				"question": "High-level design. Which parts is it made of, and how does one request go through them?",
+				"competencies": [],
+				"answer": "The producer calls the events API. In one transaction it writes the event and one delivery row for each endpoint, then answers 202, so an accepted event is on disk in two zones before we say yes. A dispatcher reads deliveries that are due and puts ids into a queue per customer shard. Workers take an id, load the event, call the customer, and write the result. On failure they set next_attempt_at with a growing, randomised delay. I considered a log like Kafka as the source of truth. It would handle the writes, but one slow customer holds up a whole partition, and asking which deliveries are open would need a second store anyway. 2,000 writes a second fit one Postgres with a replica; above roughly 10,000 I would split by customer.\n\n```mermaid\nflowchart LR\n  p[Producer] -->|event, key| api[Events API]\n  api -->|event and deliveries| db[(Postgres)]\n  d[Dispatcher] -->|due| db\n  d -->|ids| q[Queue per shard]\n  w[Workers] --> q\n  w -->|signed POST| c[Customer]\n  w -->|result| db\n```"
+			},
+			{
+				"question": "Why is there a queue for each customer and not one for all?",
+				"competencies": [],
+				"answer": "With one queue, a customer who is down for an hour holds 1/5,000 of the events but nearly all of the workers, because every call waits for the timeout. With shards that damage stays in one, and the limit of 20 open calls per customer keeps it small there as well."
+			},
+			{
+				"question": "Deep dives. What is hard here, and what do you do about it?",
+				"competencies": [],
+				"answer": "Retries. Delays of 10 s, 30 s, 2 min, 10 min, 30 min, then every hour for 3 days, each with up to 20% of chance added so that a customer who comes back is not hit by everything at once. A worker takes a delivery by setting a lease of 60 seconds on the row; if the worker dies the lease runs out and another one sends it again. That is where a double comes from, and the event id lets the customer drop it.\nA server that is down: after 20 failures in a row the endpoint goes to probing, where one delivery every minute is tried and the rest wait. The first success opens it again at 10 a second and doubles.\nI watch the age of the oldest due delivery per shard, not the queue length, because the age is what we promised. Alert at 60 seconds. I bring a new worker version out to one shard first. Calls go out through a proxy that refuses private addresses, or a customer could make us call our own network."
+			},
+			{
+				"question": "What happens when one customer's server answers after thirty seconds every time?",
+				"competencies": [],
+				"answer": "At 10 seconds we cut off, so it counts as failed. 20 open calls at 10 seconds are 2 events a second for them, and nobody else waits. If they really need 30 seconds, I would ask them to answer first and work later, not raise the limit for everyone."
+			}
+		]
+	}
+}

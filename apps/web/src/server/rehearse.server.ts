@@ -1,3 +1,4 @@
+import { bestStory } from "@slothprep/core/career-ops-scripts";
 import { measureAnswer } from "@slothprep/core/measure";
 import { claimsNotToMake, houseRules } from "@slothprep/core/plan";
 import {
@@ -25,7 +26,7 @@ export const challenge = (id: string, earlier: string[]) =>
 	});
 
 export async function tell(input: TellInput) {
-	const { ws, story } = open(input.story);
+	const { ws, stories, story } = open(input.story);
 	const telling = await checkTelling(
 		story,
 		{
@@ -53,9 +54,18 @@ export async function tell(input: TellInput) {
 		fillers,
 		names,
 		anchors: story.anchors,
+		/** Another story that career-ops finds closer to the question. */
+		closer: null as { id: string; title: string } | null,
 		due: null as string | null,
 		progressProblem: null as string | null,
 	};
+	if (input.mode === "cold") {
+		const title = await bestStory(ws.root, input.question);
+		const best = stories.find((s) => s.title === title);
+		if (best && best.id !== story.id) {
+			result.closer = { id: best.id, title: best.title };
+		}
+	}
 	// One answer to a sceptic does not show that the story is remembered.
 	if (input.mode === "hostile") return result;
 	const key = `story:${story.id}`;

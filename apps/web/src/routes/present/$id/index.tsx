@@ -9,6 +9,7 @@ import { useState } from "react";
 import { NotFound } from "#/components/not-found";
 import { DeckForm } from "#/components/present/deck-form";
 import { SlideView } from "#/components/present/slide";
+import { UnfinishedTalks } from "#/components/present/unfinished";
 import {
 	Button,
 	Choices,
@@ -33,9 +34,16 @@ export const Route = createFileRoute("/present/$id/")({
 
 function DeckPage() {
 	const { id } = Route.useParams();
+	return <Deck key={id} id={id} />;
+}
+
+function Deck({ id }: { id: string }) {
 	const { data } = useSuspenseQuery(deckQuery(id));
-	return data && data.slides.length > 0 ? (
-		<Deck key={id} deck={data} />
+	// The deck as it was opened for editing, whatever happens to the file.
+	const [opened, setOpened] = useState<PageDeck | null>(null);
+	const deck = data && data.slides.length > 0 ? data : opened;
+	return deck ? (
+		<DeckView deck={deck} opened={opened} setOpened={setOpened} />
 	) : (
 		<NotFound what="deck" />
 	);
@@ -48,18 +56,32 @@ const COUNTS = [
 	["3", "Three"],
 ] as const;
 
-function Deck({ deck }: { deck: PageDeck }) {
+function DeckView({
+	deck,
+	opened,
+	setOpened,
+}: {
+	deck: PageDeck;
+	opened: PageDeck | null;
+	setOpened: (deck: PageDeck | null) => void;
+}) {
 	const navigate = Route.useNavigate();
 	const client = useQueryClient();
-	const [editing, setEditing] = useState(false);
 	const save = useMutation({
-		mutationFn: (text: string) =>
-			saveDeck({ data: { id: deck.id, text, before: deck.text } }),
-		onSuccess: async () => {
+		mutationFn: (edit: { text: string; before: string | null }) =>
+			saveDeck({ data: { id: deck.id, ...edit } }),
+		onSuccess: async (result) => {
+			if (!result.saved) return;
 			await client.invalidateQueries({ queryKey: ["files"] });
-			setEditing(false);
+			setOpened(null);
 		},
 	});
+	// Set when another program changed the file since it was opened.
+	const conflict = save.data?.saved === false ? save.data : null;
+	const edit = (from: PageDeck | null) => {
+		save.reset();
+		setOpened(from);
+	};
 	const n = deck.slides.length;
 	return (
 		<>
@@ -125,6 +147,7 @@ function Deck({ deck }: { deck: PageDeck }) {
 					</div>
 				</form>
 			</Section>
+			<UnfinishedTalks deck={deck.id} finished={deck.talks.map((t) => t.id)} />
 			{deck.talks.length > 0 && (
 				<Section title="Talks you gave">
 					<ul className="divide-y border-y">
@@ -148,22 +171,28 @@ function Deck({ deck }: { deck: PageDeck }) {
 			<Section
 				title="Slides"
 				aside={
-					!editing && (
-						<Button variant="quiet" onClick={() => setEditing(true)}>
+					!opened && (
+						<Button variant="quiet" onClick={() => edit(deck)}>
 							Edit the text
 						</Button>
 					)
 				}
 			>
-				{editing ? (
+				{opened ? (
 					<DeckForm
-						initial={deck.text}
-						action="Save the changes"
+						initial={opened.text}
+						action={conflict ? "Replace it with mine" : "Save the changes"}
 						saving={save.isPending}
 						problem={save.error}
-						onSave={(text) => save.mutate(text)}
+						note={conflict && <Changed now={conflict.now} />}
+						onSave={(text) =>
+							save.mutate({
+								text,
+								before: conflict ? conflict.now : opened.text,
+							})
+						}
 					>
-						<Button variant="quiet" onClick={() => setEditing(false)}>
+						<Button variant="quiet" onClick={() => edit(null)}>
 							Leave it as it was
 						</Button>
 					</DeckForm>
@@ -194,5 +223,26 @@ function Deck({ deck }: { deck: PageDeck }) {
 				)}
 			</Section>
 		</>
+	);
+}
+
+/** What saving would replace. */
+function Changed({ now }: { now: string | null }) {
+	return (
+		<div className="grid gap-3">
+			<ErrorNote>
+				{now === null
+					? "Another program deleted this file since you opened it. Nothing was saved yet."
+					: "This deck changed in another program since you opened it. Nothing was saved yet."}
+			</ErrorNote>
+			{now !== null && (
+				<details className="group border-y">
+					<Opens>The file as it is now</Opens>
+					<pre className="whitespace-pre-wrap break-words pb-4 font-mono text-sm">
+						{now}
+					</pre>
+				</details>
+			)}
+		</div>
 	);
 }
