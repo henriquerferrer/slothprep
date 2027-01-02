@@ -99,6 +99,12 @@ Needs Python 3.10 or later (`SLOTHPREP_PYTHON` picks another one). Your solution
 runs as an ordinary program on your machine, with a time limit but no sandbox.
 Attempts and the code at every test run are kept in `.slothprep/`.
 
+"Start with an assistant" puts an AI next to your code, as some interviews allow
+now. It sees your code but not the task or the tests, and proposes changes that you
+apply one by one. Afterwards you see how you used it: what you asked, what you
+tested before going on, and how much of the code is yours. These attempts are
+counted apart, so they never make you look ready for a drill you do alone.
+
 To add a drill, copy a folder in `drills/`, write `cases.py` and a reference
 solution, then run `python3 drills/generate.py`.
 

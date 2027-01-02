@@ -18,10 +18,32 @@ export const startReview = createServerFn({ method: "POST" })
 		startReview(data.id);
 	});
 
+const getUse = createServerFn({ method: "GET" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { aiUseState } = await import("./reviews.server");
+		return aiUseState(data.id);
+	});
+
+export const startUseReview = createServerFn({ method: "POST" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { startUseReview } = await import("./reviews.server");
+		startUseReview(data.id);
+	});
+
 export const reviewQuery = (id: string) =>
 	queryOptions({
 		queryKey: ["drills", "review", id],
 		queryFn: () => getReview({ data: { id } }),
+		staleTime: 0,
+		refetchInterval: (q) => (q.state.data?.running ? 1500 : false),
+	});
+/** How the assistant was used, measured and reviewed. */
+export const aiUseQuery = (id: string) =>
+	queryOptions({
+		queryKey: ["drills", "use", id],
+		queryFn: () => getUse({ data: { id } }),
 		staleTime: 0,
 		refetchInterval: (q) => (q.state.data?.running ? 1500 : false),
 	});

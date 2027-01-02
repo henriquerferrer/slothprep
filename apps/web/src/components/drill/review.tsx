@@ -9,6 +9,7 @@ import { Tabs } from "#/components/tabs";
 import { TimeRuler } from "#/components/time-ruler";
 import { buttonClass, ErrorNote, PageHeader, Section } from "#/components/ui";
 import { runQuery } from "#/server/drills";
+import { AiUse } from "./ai-use";
 import { CodeReview } from "./code-review";
 
 /** A finished attempt: time per level, the code at every run, one solution. */
@@ -90,6 +91,7 @@ export function DrillReview({
 					</div>
 				)}
 			</Section>
+			{attempt.assisted && <AiUse id={attempt.id} files={files} />}
 			<CodeReview id={attempt.id} />
 			<Section
 				title="Code"

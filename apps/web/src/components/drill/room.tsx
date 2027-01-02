@@ -1,3 +1,4 @@
+import { applyEdit, type Edit } from "@slothprep/core/ai-edit";
 import type { Attempt, Files } from "@slothprep/core/attempts";
 import { clock } from "@slothprep/core/dates";
 import type { CaseResult } from "@slothprep/core/drill-runner";
@@ -5,8 +6,9 @@ import type { PublicDrill } from "@slothprep/core/drills";
 import { pythonLiteral } from "@slothprep/core/python-literal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { CodeEditor } from "#/components/code-editor";
+import { useEffect, useReducer, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { CodeEditor, type EditorHandle } from "#/components/code-editor";
 import { Markdown } from "#/components/markdown";
 import { RunKey } from "#/components/run-key";
 import { Tabs } from "#/components/tabs";
@@ -16,7 +18,9 @@ import { announce } from "#/lib/announce";
 import { useArmed } from "#/lib/armed";
 import { openDraft, useDraftState } from "#/lib/draft";
 import { problemText } from "#/lib/page";
+import { cn } from "#/lib/utils";
 import { runTests, stopAttempt } from "#/server/drills";
+import { AssistantPanel, useAssistant } from "./assistant";
 import { Results } from "./results";
 
 const SAVING = {
@@ -44,12 +48,20 @@ export function DrillRoom({
 	const [stopping, setStopping] = useState(false);
 	const [last, setLast] = useState<CaseResult[] | null>(null);
 
+	const [side, setSide] = useState("task");
+	const [, redraw] = useReducer((n: number) => n + 1, 0);
+
 	const shown = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		if (last) shown.current?.scrollIntoView({ block: "nearest" });
 	}, [last]);
 
 	const refresh = () => client.invalidateQueries({ queryKey: ["drills"] });
+	const assistant = useAssistant({
+		id: attempt.id,
+		on: attempt.assisted ?? false,
+		draft,
+	});
 	const run = useMutation({
 		mutationFn: () => draft.send((data) => runTests({ data })),
 		onSuccess: async ({ results }) => {
@@ -74,6 +86,23 @@ export function DrillRoom({
 		},
 		onSuccess: refresh,
 	});
+	const editor = useRef<EditorHandle>(null);
+	const lastLevel = attempt.level === drill.levels.length;
+	// Passing these tests ends the attempt, and later typing with it.
+	const locked = run.isPending && lastLevel;
+	const apply = (n: number, i: number, edit: Edit) => {
+		const path = edit.file;
+		const next = path && applyEdit(draft.files[path] ?? "", edit);
+		if (!path || next === null || locked) return;
+		// The editor makes the change, so that it can be undone there.
+		if (path !== file) flushSync(() => setFile(path));
+		editor.current?.replace(next ?? "");
+		announce(`Applied to ${path}`);
+		draft.take(n, i);
+		// The draft only says so when its state changes, and it may be unsaved
+		// already. Until this is drawn, the change could be applied twice.
+		redraw();
+	};
 	const go = () => {
 		if (!run.isPending) run.mutate();
 	};
@@ -100,6 +129,10 @@ export function DrillRoom({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the level changes
 	useEffect(() => {
 		if (brief.current) brief.current.scrollTop = 0;
+		// Not away from a question that is being written.
+		if (!(document.activeElement instanceof HTMLTextAreaElement)) {
+			setSide("task");
+		}
 	}, [attempt.level]);
 
 	const level = drill.levels[attempt.level - 1];
@@ -107,6 +140,37 @@ export function DrillRoom({
 	const seconds = useElapsed(attempt.levelStartedAt, now);
 	if (!level) return null;
 
+	const task = (
+		<section
+			ref={brief}
+			aria-label="Brief"
+			// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
+			tabIndex={0}
+			className={cn(
+				"relative min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-4",
+				attempt.assisted && "px-4 py-3 lg:h-full",
+			)}
+		>
+			<h2 className="pb-2 font-bold text-xl">
+				Level {attempt.level}: {level.title}
+			</h2>
+			<Markdown>{level.brief ?? ""}</Markdown>
+			<Samples samples={level.samples} />
+			{drill.levels.slice(0, attempt.level - 1).map((l, i) => (
+				<Fold key={l.title} title={`Level ${i + 1}: ${l.title}`}>
+					<Markdown>{l.brief ?? ""}</Markdown>
+					<Samples samples={l.samples} />
+				</Fold>
+			))}
+			{drill.support.map((f) => (
+				<Fold key={f.path} title={`${f.path}, read only`}>
+					<pre className="overflow-x-auto font-mono text-sm leading-relaxed">
+						{f.text}
+					</pre>
+				</Fold>
+			))}
+		</section>
+	);
 	return (
 		<div data-wide className="lg:flex lg:h-dvh lg:flex-col lg:pb-0">
 			<header className="grid items-end gap-x-10 gap-y-4 pt-6 pb-5 lg:grid-cols-[minmax(18rem,1fr)_minmax(16rem,28rem)]">
@@ -131,32 +195,32 @@ export function DrillRoom({
 				</div>
 			</header>
 			<div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(20rem,2fr)_3fr] lg:grid-rows-[minmax(0,1fr)] lg:pb-6">
-				<section
-					ref={brief}
-					aria-label="Brief"
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
-					tabIndex={0}
-					className="relative min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-4"
-				>
-					<h2 className="pb-2 font-bold text-xl">
-						Level {attempt.level}: {level.title}
-					</h2>
-					<Markdown>{level.brief ?? ""}</Markdown>
-					<Samples samples={level.samples} />
-					{drill.levels.slice(0, attempt.level - 1).map((l, i) => (
-						<Fold key={l.title} title={`Level ${i + 1}: ${l.title}`}>
-							<Markdown>{l.brief ?? ""}</Markdown>
-							<Samples samples={l.samples} />
-						</Fold>
-					))}
-					{drill.support.map((f) => (
-						<Fold key={f.path} title={`${f.path}, read only`}>
-							<pre className="overflow-x-auto font-mono text-sm leading-relaxed">
-								{f.text}
-							</pre>
-						</Fold>
-					))}
-				</section>
+				{attempt.assisted ? (
+					<Tabs
+						label="Beside the code"
+						tabs={[
+							{ id: "task", label: "Task" },
+							{ id: "assistant", label: "Assistant" },
+						]}
+						value={side}
+						onChange={setSide}
+						className="flex min-w-0 flex-col lg:min-h-0"
+					>
+						{side === "task" ? (
+							task
+						) : (
+							<AssistantPanel
+								assistant={assistant}
+								files={draft.files}
+								taken={draft.taken}
+								locked={locked}
+								onApply={apply}
+							/>
+						)}
+					</Tabs>
+				) : (
+					task
+				)}
 				<div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto">
 					<Tabs
 						label="Files"
@@ -169,8 +233,8 @@ export function DrillRoom({
 							name={file}
 							value={draft.files[file] ?? ""}
 							onChange={(text) => draft.edit(file, text)}
-							// Passing these tests ends the attempt, and later typing with it.
-							readOnly={run.isPending && attempt.level === drill.levels.length}
+							readOnly={locked}
+							handle={editor}
 							onRun={go}
 						/>
 					</Tabs>
@@ -240,6 +304,7 @@ export function DrillRoom({
 									type="button"
 									className="inline-flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4 lg:hidden"
 									onClick={() => {
+										flushSync(() => setSide("task"));
 										brief.current?.scrollIntoView();
 										brief.current?.focus({ preventScroll: true });
 									}}

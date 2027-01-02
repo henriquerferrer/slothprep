@@ -26,7 +26,10 @@ export default defineConfig({
 	use: { trace: "retain-on-failure" },
 	projects: names.map((name) => ({
 		name,
-		[name === "by-hand" ? "testMatch" : "testIgnore"]: "by-hand.spec.ts",
+		[name === "by-hand" ? "testMatch" : "testIgnore"]: [
+			"by-hand.spec.ts",
+			"assistant.spec.ts",
+		],
 		use: { ...use[name], baseURL: `http://127.0.0.1:${PROJECTS[name].port}` },
 	})),
 	webServer: names.map((name) => ({

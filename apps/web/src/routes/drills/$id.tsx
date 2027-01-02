@@ -18,7 +18,7 @@ function DrillPage() {
 	const navigate = Route.useNavigate();
 	const { data: drill } = useSuspenseQuery(drillQuery(id));
 	const start = useMutation({
-		mutationFn: () => startDrill({ data: { id } }),
+		mutationFn: (assisted: boolean) => startDrill({ data: { id, assisted } }),
 		onSuccess: (attempt) =>
 			navigate({ to: "/drills/attempts/$id", params: { id: attempt } }),
 	});
@@ -29,9 +29,23 @@ function DrillPage() {
 				title={drill.title}
 				lead={drill.summary}
 				actions={
-					<Button onClick={() => start.mutate()} disabled={start.isPending}>
-						{drill.open ? "Continue" : "Start the clock"}
-					</Button>
+					<>
+						{!drill.open && (
+							<Button
+								variant="quiet"
+								onClick={() => start.mutate(true)}
+								disabled={start.isPending}
+							>
+								Start with an assistant
+							</Button>
+						)}
+						<Button
+							onClick={() => start.mutate(false)}
+							disabled={start.isPending}
+						>
+							{drill.open ? "Continue" : "Start the clock"}
+						</Button>
+					</>
 				}
 			/>
 			{start.error && <ErrorNote>{problemText(start.error)}</ErrorNote>}
@@ -53,6 +67,11 @@ function DrillPage() {
 						You see each level once the one before it passes, and every earlier
 						test must keep passing. Talk out loud as you go.
 					</p>
+					<p className="max-w-prose pt-3 text-muted-foreground">
+						With an assistant you can ask an AI next to your code, as some
+						interviews allow now. Afterwards you see how well you used it. It
+						counts apart from drills you do alone.
+					</p>
 				</Section>
 				<Section title="Your attempts">
 					{drill.attempts.length === 0 ? (
@@ -68,6 +87,7 @@ function DrillPage() {
 									>
 										<span className="font-semibold">
 											{longDate(localDay(a.startedAt))}
+											{a.assisted && ", with an assistant"}
 										</span>
 										<span className="tabular text-muted-foreground">
 											{a.finishedAt

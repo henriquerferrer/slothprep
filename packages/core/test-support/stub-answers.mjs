@@ -37,6 +37,8 @@ export default function answers(title, input) {
 				? new Promise((done) => setTimeout(done, 3000, review))
 				: review;
 		}
+		case "AiUseGrade":
+			return aiUse(JSON.parse(input));
 		case "TalkVerdict":
 			return talkVerdict(JSON.parse(input));
 		default:
@@ -150,6 +152,28 @@ function talkVerdict({ talk, answers }) {
 			gap: "You did not say what you would do about it.",
 		})),
 		next: "Start with the customer.",
+	};
+}
+
+/** Good, with one quote that nobody wrote. */
+function aiUse({ rubric, happened }) {
+	const first = happened.find((h) => h.asks);
+	return {
+		dimensions: rubric.map(({ id, label }, i) => ({
+			id,
+			level: id === "checking" ? (/do it all/i.test(first.text) ? 1 : 2) : 3,
+			why: `You were judged on this: ${label}.`,
+			quotes: [
+				{
+					prompt: first.asks,
+					text: first.text.split(/\s+/).slice(0, 5).join(" "),
+				},
+				...(i === 0
+					? [{ prompt: 1, text: "please just do the whole thing" }]
+					: []),
+			],
+		})),
+		next: "Say how you will check it before you ask.",
 	};
 }
 

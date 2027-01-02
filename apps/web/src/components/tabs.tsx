@@ -16,6 +16,8 @@ export function Tabs({
 	children: ReactNode;
 	className?: string;
 }) {
+	// An id cannot have spaces.
+	const name = label.replace(/\s+/g, "-");
 	function move(e: KeyboardEvent) {
 		const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
 		if (!step) return;
@@ -24,7 +26,7 @@ export function Tabs({
 		if (!next) return;
 		e.preventDefault();
 		onChange(next.id);
-		document.getElementById(`tab-${label}-${next.id}`)?.focus();
+		document.getElementById(`tab-${name}-${next.id}`)?.focus();
 	}
 	return (
 		<div className={className}>
@@ -39,9 +41,9 @@ export function Tabs({
 						key={t.id}
 						type="button"
 						role="tab"
-						id={`tab-${label}-${t.id}`}
+						id={`tab-${name}-${t.id}`}
 						aria-selected={t.id === value}
-						aria-controls={`panel-${label}`}
+						aria-controls={`panel-${name}`}
 						tabIndex={t.id === value ? 0 : -1}
 						onClick={() => onChange(t.id)}
 						className="min-h-11 cursor-pointer whitespace-nowrap rounded-t-lg px-4 text-muted-foreground hover:bg-lichen aria-selected:bg-surface aria-selected:font-semibold aria-selected:text-foreground"
@@ -52,8 +54,8 @@ export function Tabs({
 			</div>
 			<div
 				role="tabpanel"
-				id={`panel-${label}`}
-				aria-labelledby={`tab-${label}-${value}`}
+				id={`panel-${name}`}
+				aria-labelledby={`tab-${name}-${value}`}
 				className="min-h-0 flex-1 overflow-hidden rounded-b-lg rounded-tr-lg border border-control bg-surface"
 			>
 				{children}

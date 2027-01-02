@@ -20,6 +20,8 @@ import { casesUpTo, type Drill, type SourceFile, sourceFiles } from "./drills";
 //   attempts/<id>/files/         the code as last saved
 //   attempts/<id>/runs/<n>/      the code at each run
 //   attempts/<id>/review.json    what Claude said about it, if asked
+//   attempts/<id>/assistant.json what was asked of the assistant, if there is one
+//   attempts/<id>/ai-review.json what Claude said about how it was used
 
 /** The code was not saved, and trying again will not help. */
 export class DraftRefusedError extends Error {
@@ -29,6 +31,8 @@ export class DraftRefusedError extends Error {
 export const AttemptSchema = z.object({
 	id: z.string(),
 	drillId: z.string(),
+	/** It began with an assistant to ask. Older ones do not say. */
+	assisted: z.boolean().optional(),
 	startedAt: z.iso.datetime(),
 	finishedAt: z.iso.datetime().nullable(),
 	/** The level being worked on, or the last one once finished. */
@@ -54,6 +58,8 @@ export type Attempt = z.infer<typeof AttemptSchema>;
 export type { DraftStamp };
 export type Files = Record<string, string>;
 export type Attempts = ReturnType<typeof openAttempts>;
+
+type Beside = "review.json" | "assistant.json" | "ai-review.json";
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_FILE = 200_000;
@@ -104,13 +110,18 @@ export function openAttempts(
 		return attempt;
 	}
 
-	const reviewFile = (id: string) => join(folder(id), "review.json");
-	const review = (id: string): string | null =>
-		existsSync(reviewFile(id)) ? readFileSync(reviewFile(id), "utf8") : null;
-	function saveReview(id: string, text: string): void {
-		need(id);
-		replace(reviewFile(id), text);
+	/** A file kept next to the attempt, or null while there is none. */
+	function beside(id: string, name: Beside): string | null {
+		const file = join(folder(id), name);
+		return existsSync(file) ? readFileSync(file, "utf8") : null;
 	}
+	function saveBeside(id: string, name: Beside, text: string): void {
+		need(id);
+		replace(join(folder(id), name), text);
+	}
+	const review = (id: string) => beside(id, "review.json");
+	const saveReview = (id: string, text: string) =>
+		saveBeside(id, "review.json", text);
 
 	/** Newest first. A damaged record is left out. */
 	function list(): Attempt[] {
@@ -147,10 +158,15 @@ export function openAttempts(
 			.map((a) => ({ ...a, finishedAt: a.finishedAt ?? leftAt(a) }));
 	}
 
-	function start(drillId: string): Attempt {
+	function start(drillId: string, assisted = false): Attempt {
 		const drill = drillOf(drillId);
 		const all = list();
 		const going = current(drillId, all);
+		if (going && assisted && !going.assisted) {
+			throw new Error(
+				"This drill is already open, without an assistant. Reload the page to go on with it. To start with an assistant, end it first.",
+			);
+		}
 		if (going) return going;
 		const now = clock();
 		for (const open of all) {
@@ -167,6 +183,7 @@ export function openAttempts(
 		return put({
 			id,
 			drillId,
+			assisted,
 			startedAt: at,
 			finishedAt: null,
 			level: 1,
@@ -176,6 +193,10 @@ export function openAttempts(
 			runs: [],
 		});
 	}
+
+	/** What the attempt began with. */
+	const starter = (id: string): Files =>
+		toRecord(drillOf(need(id).drillId).starter);
 
 	const files = (id: string): Files =>
 		toRecord(sourceFiles(join(folder(id), "files")));
@@ -287,6 +308,7 @@ export function openAttempts(
 		get,
 		current,
 		start,
+		starter,
 		files,
 		snapshot,
 		save,
@@ -294,6 +316,8 @@ export function openAttempts(
 		finish,
 		review,
 		saveReview,
+		beside,
+		saveBeside,
 	};
 }
 
