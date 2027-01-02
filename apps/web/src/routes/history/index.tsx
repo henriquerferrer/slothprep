@@ -35,7 +35,8 @@ function HistoryPage() {
 					</Link>
 				}
 			/>
-			<Levels scored={data.scored} />
+			<Levels title="Your levels" scored={data.scored} />
+			<Levels title="Levels in system design" scored={data.designs} />
 			{data.sessions.length === 0 ? (
 				<Empty>
 					<p>No sessions yet. Your first mock interview will appear here.</p>
@@ -51,8 +52,9 @@ function HistoryPage() {
 							>
 								<span>
 									<span className="block font-bold text-lg">
-										{s.company === "practice" ? "Practice" : s.company},{" "}
-										{s.round.replace("-", " ")}
+										{s.design ??
+											(s.company === "practice" ? "Practice" : s.company)}
+										, {s.round.replace("-", " ")}
 									</span>
 									<span className="text-muted-foreground">
 										{longDate(s.date)}, {s.questions} question

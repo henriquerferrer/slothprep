@@ -36,6 +36,49 @@ const items = (project: string) =>
 	JSON.parse(readFileSync(progressFile(project), "utf8")).items;
 const LATIN1 = Buffer.from([0x63, 0x61, 0x66, 0xe9]);
 
+test("Today shows what is due and what ready means", async ({ page }) => {
+	await page.goto("/");
+	const due = page.getByRole("region", { name: "Practise today" });
+	await expect(due.getByRole("link", { name: /Rate limiter/ })).toContainText(
+		"20 December 2026",
+	);
+	const ready = page.getByRole("region", { name: "Are you ready?" });
+	await expect(
+		ready.getByRole("listitem").filter({ hasText: "Three levels of a drill" }),
+	).toContainText("0 of 2");
+	await expect(
+		ready.getByRole("listitem").filter({ hasText: "system design" }),
+	).toContainText("Not measured yet");
+	await due.getByRole("link", { name: /Rate limiter/ }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"Rate limiter",
+	);
+});
+
+test("the weakest point of a design is practised with a design", async ({
+	page,
+}, info) => {
+	const file = progressFile(info.project.name);
+	const good = readFileSync(file, "utf8");
+	const progress = JSON.parse(good);
+	const [some] = Object.values<{ kind: string }>(progress.items);
+	progress.items["question:depth"] = {
+		...some,
+		key: "question:depth",
+		kind: "question",
+		title: "How does the queue keep its order?",
+	};
+	writeFileSync(file, JSON.stringify(progress));
+	try {
+		await page.goto("/");
+		const link = page.getByRole("link", { name: /How does the queue keep/ });
+		await expect(link).toContainText("system design");
+		await expect(link).toHaveAttribute("href", "/design");
+	} finally {
+		writeFileSync(file, good);
+	}
+});
+
 test("an interview without a readable date is still listed", async ({
 	page,
 }) => {

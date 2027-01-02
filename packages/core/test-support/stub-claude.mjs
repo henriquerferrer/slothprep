@@ -65,7 +65,7 @@ if (mode === "hang") {
 		is_error: false,
 		result: "",
 		structured_output:
-			mode === "garbage" ? { nope: 1 } : answers(schema.title, input),
+			mode === "garbage" ? { nope: 1 } : await answers(schema.title, input),
 	});
 }
 

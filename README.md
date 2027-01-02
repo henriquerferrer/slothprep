@@ -83,6 +83,16 @@ see which slides you read out word for word, which numbers you said differently
 from the slide, time and pace, and what Claude says came across. Pictures are not
 shown. PowerPoint files have to be written out as Markdown first.
 
+## System design
+
+Five steps in 45 minutes: requirements, entities, API, high-level design, deep
+dives. Each step opens after Claude has reviewed the one before it: it names what
+is still open and asks one question, and never gives the solution. You write the
+diagram as [Mermaid](https://mermaid.js.org) text; it is drawn while you type,
+and parts that nothing connects to are pointed out. Choose one of ten problems or
+bring your own. The finished design is kept with your sessions and scored on
+scope, data, the whole, depth, trade-offs and failure.
+
 ## Drills
 
 Needs Python 3.10 or later (`SLOTHPREP_PYTHON` picks another one). Your solution

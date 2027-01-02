@@ -183,7 +183,30 @@ const getNote = createServerFn({ method: "GET" })
 const getHistory = createServerFn({ method: "GET" }).handler(async () => {
 	const { workspace } = await import("./open.server");
 	const { scoredSessions } = await import("./scores.server");
+	const { designOf, isPartial } = await import("@slothprep/core/score");
 	const { sessions, problems } = workspace().sessions();
+	// Oldest first, for the levels over time.
+	const scored = scoredSessions().sort(
+		(a, b) =>
+			a.session.date.localeCompare(b.session.date) ||
+			a.score.at.localeCompare(b.score.at),
+	);
+	const levels = (some: typeof scored) =>
+		some
+			// Levels of different rubrics do not compare.
+			.filter(
+				(s) => s.score.rubric.version === some.at(-1)?.score.rubric.version,
+			)
+			.slice(-8)
+			.map(({ id, session, score }) => ({
+				id,
+				date: session.date,
+				dimensions: score.dimensions.map(({ id, label, level }) => ({
+					id,
+					label,
+					level,
+				})),
+			}));
 	return {
 		problems,
 		sessions: sessions.map(({ id, session }) => ({
@@ -194,29 +217,14 @@ const getHistory = createServerFn({ method: "GET" }).handler(async () => {
 			date: session.date,
 			source: session.source,
 			questions: session.turns.length,
+			design: designOf(session),
 		})),
-		/** Oldest first, for the levels over time. */
-		scored: scoredSessions()
-			.sort(
-				(a, b) =>
-					a.session.date.localeCompare(b.session.date) ||
-					a.score.at.localeCompare(b.score.at),
-			)
-			// Levels of different rubrics do not compare.
-			.filter((s, _, all) => {
-				const newest = all.at(-1)?.score.rubric.version;
-				return s.score.rubric.version === newest;
-			})
-			.slice(-8)
-			.map(({ id, session, score }) => ({
-				id,
-				date: session.date,
-				dimensions: score.dimensions.map(({ id, label, level }) => ({
-					id,
-					label,
-					level,
-				})),
-			})),
+		scored: levels(scored.filter((s) => designOf(s.session) === null)),
+		designs: levels(
+			scored.filter(
+				(s) => designOf(s.session) !== null && !isPartial(s.session),
+			),
+		),
 	};
 });
 
@@ -224,6 +232,7 @@ const getSession = createServerFn({ method: "GET" })
 	.validator(Id)
 	.handler(async ({ data }) => {
 		const { workspace } = await import("./open.server");
+		const { designOf } = await import("@slothprep/core/score");
 		const entry = workspace()
 			.sessions()
 			.sessions.find((s) => s.id === data.id);
@@ -237,6 +246,7 @@ const getSession = createServerFn({ method: "GET" })
 			interviewer_role,
 			turns,
 			notes,
+			answer_seconds,
 		} = entry.session;
 		return {
 			id: entry.id,
@@ -248,6 +258,9 @@ const getSession = createServerFn({ method: "GET" })
 			interviewer: interviewer_role ?? null,
 			turns,
 			notes: notes ?? "",
+			/** Only from a system design: its problem and the time for each step. */
+			design: designOf(entry.session),
+			seconds: z.array(z.number()).safeParse(answer_seconds).data ?? null,
 		};
 	});
 

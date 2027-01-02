@@ -1,4 +1,5 @@
 import { longDate } from "@slothprep/core/dates";
+import { isDesignDimension } from "@slothprep/core/rubric";
 import type { DueItem } from "@slothprep/core/schedule";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -32,17 +33,24 @@ function DueLink({ item }: { item: DueItem }) {
 	const className =
 		"flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 hover:bg-lichen/50";
 	const id = item.key.slice(item.key.indexOf(":") + 1);
+	const ofDesign = item.kind === "question" && isDesignDimension(id);
 	const body = (
 		<>
 			<span>
 				<strong>{item.title}</strong>
-				<span className="text-muted-foreground">, {KIND_LABEL[item.kind]}</span>
+				<span className="text-muted-foreground">
+					, {ofDesign ? KIND_LABEL.design : KIND_LABEL[item.kind]}
+				</span>
 			</span>
 			<span className="text-muted-foreground">Due {longDate(item.due)}</span>
 		</>
 	);
 	return item.kind === "drill" ? (
 		<Link to="/drills/$id" params={{ id }} className={className}>
+			{body}
+		</Link>
+	) : ofDesign ? (
+		<Link to="/design" className={className}>
 			{body}
 		</Link>
 	) : item.kind === "question" ? (
@@ -55,6 +63,10 @@ function DueLink({ item }: { item: DueItem }) {
 		</Link>
 	) : item.kind === "talk" ? (
 		<Link to="/present/$id" params={{ id }} className={className}>
+			{body}
+		</Link>
+	) : item.kind === "design" ? (
+		<Link to="/design" search={{ problem: id }} className={className}>
 			{body}
 		</Link>
 	) : (
