@@ -6,14 +6,17 @@ import { describe, expect, it } from "vitest";
 import { deckProblem, parseDeck, shownText } from "./deck";
 import {
 	analyseDelivery,
+	countTalks,
 	interruptAfter,
 	openTalks,
 	panelQuestion,
 	rateTalk,
 	reviewOf,
 	reviewTalk,
+	type Talk,
 	type TalkPart,
 } from "./presentation";
+import { emptyProgress } from "./schedule";
 import { bySlide } from "./spoken";
 
 const STUB = fileURLToPath(
@@ -391,6 +394,54 @@ describe("rateTalk", () => {
 	});
 });
 
+describe("countTalks", () => {
+	const review = reviewOf(talk, verdict, {
+		retracted: [],
+		model: "m",
+		at: talk.at,
+	});
+	const nothing = () => ({ retracted: [], names: [] });
+	const key = `talk:${talk.deck}`;
+	const reviewed = { ...talk, review };
+
+	it("counts a reviewed talk that was never written down", () => {
+		const p = countTalks(emptyProgress(), [reviewed], nothing);
+		expect(p.items[key]).toMatchObject({ kind: "talk", title: talk.title });
+		expect(p.items[key]?.history).toHaveLength(1);
+		expect(p.items[key]?.history[0]).toMatchObject({
+			ref: talk.id,
+			at: talk.at,
+			limit: talk.minutes * 60,
+		});
+	});
+
+	it("does no work for talks that are counted or not reviewed", () => {
+		const never = () => {
+			throw new Error("asked");
+		};
+		const p = countTalks(emptyProgress(), [reviewed], nothing);
+		expect(countTalks(p, [reviewed, { ...talk, review: null }], never)).toBe(p);
+		expect(countTalks(emptyProgress(), [], never)).toEqual(emptyProgress());
+	});
+
+	it("calls a deck by the title it had last", () => {
+		const other = (id: string, at: string, title: string) => ({
+			...reviewed,
+			id,
+			at,
+			title,
+		});
+		const old = other("a", "2026-12-01T10:00:00.000Z", "Old title");
+		const latest = other("b", "2026-12-20T10:00:00.000Z", "New title");
+		const title = (...lists: Talk[][]) =>
+			lists.reduce((p, l) => countTalks(p, l, nothing), emptyProgress()).items[
+				key
+			]?.title;
+		expect(title([latest, old])).toBe("New title");
+		expect(title([latest], [latest, old])).toBe("New title");
+	});
+});
+
 describe("with Claude", () => {
 	it("asks about the slide that was just shown and not the same thing twice", async () => {
 		const q = await panelQuestion(
@@ -477,6 +528,8 @@ describe("a talk that fits its slide is not accused", () => {
 		["0.5% of all updates were gone", "99.5% of all updates arrived"],
 		["Saves 10 hours a week", "It saves ten hours a week, two hours a day"],
 		["Saves 10 hours a week", "It saves two hours a day"],
+		["Saves 10 hours a week", "Every month it saves forty hours"],
+		["Saves 10 hours a week", "It saves five hundred hours in total"],
 		["Latency is 120 ms", "We also set a timeout of 30 ms on the client"],
 		[
 			"Onboarding takes 15 minutes",
@@ -499,6 +552,13 @@ describe("a talk that fits its slide is not accused", () => {
 		["47% of messages", "about 50 percent of messages"],
 		["Latency is 120 ms", "Latency is a hundred and twenty ms"],
 		["105 messages were lost", "One hundred and five messages were lost"],
+		["14 million messages in 3 months", "We moved about five million a month"],
+		[
+			"14 million messages in 3 months",
+			"We moved five million messages a month",
+		],
+		["14 million messages in 3 months", "We moved five million in a month"],
+		["14 million messages in 3 months", "We moved five million monthly"],
 	])("%s / %s", (shown, text) => {
 		expect(conflicts(shown, text)).toEqual([]);
 	});
@@ -512,6 +572,13 @@ describe("a talk that fits its slide is not accused", () => {
 		["9 services moved", "We moved seven services before Christmas"],
 		["60% of drivers use it", "Forty percent of drivers use it"],
 		["Founded in 2019", "Founded in 2017"],
+		["Moved messages in 3 months", "We moved the messages in five months"],
+		["Each week we save 10 hours", "It saves twenty hours a week"],
+		["Saves 10 hours a week", "It saves us twenty hours"],
+		["12 incidents/week", "We had 20 incidents a week"],
+		["Costs 300 a month", "It costs five hundred a month"],
+		["Incidents: 12 per week", "Incidents are at seven per week"],
+		["Deploys went to 40 a day", "Deploys went to ten a day"],
 	])("but it still is when it does not: %s / %s", (shown, text) => {
 		expect(conflicts(shown, text)).toHaveLength(1);
 	});
@@ -529,6 +596,12 @@ describe("a talk that fits its slide is not accused", () => {
 		]);
 		expect(row("Errors are now at 1 percent")).toEqual([]);
 		expect(row("Revenue is now up 3 percent")).toEqual([]);
+		expect(
+			row("Drivers joined at twenty a week", "| Drivers | 300 | |"),
+		).toEqual([]);
+		expect(row("Services moved at two a day", "| Services | 40 | |")).toEqual(
+			[],
+		);
 		expect(
 			row("We set a timeout of 30 ms on the client", "| Latency | 200 ms | |"),
 		).toEqual([]);

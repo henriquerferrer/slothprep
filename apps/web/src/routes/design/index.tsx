@@ -3,6 +3,7 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { AskThisTime } from "#/components/design/ask";
 import {
 	Button,
 	ErrorNote,
@@ -18,6 +19,10 @@ export const Route = createFileRoute("/design/")({
 	validateSearch: z.object({
 		/** The problem to start with. */
 		problem: z.string().max(300).optional().catch(undefined),
+		/** Company slug to start with. */
+		company: z.string().max(300).optional().catch(undefined),
+		/** A question to have an answer to this time. */
+		ask: z.string().max(1000).optional().catch(undefined),
 	}),
 	loader: ({ context }) =>
 		context.connected
@@ -30,7 +35,7 @@ export const Route = createFileRoute("/design/")({
 const OWN = "own problem";
 
 function SetupPage() {
-	const { problem } = Route.useSearch();
+	const { problem, company, ask } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const { data } = useSuspenseQuery(designSetupQuery);
 	// What was not done yet, or else what was done the longest time ago.
@@ -52,6 +57,7 @@ function SetupPage() {
 					problem: chosen === OWN ? null : chosen,
 					own,
 					slug: text("company") || null,
+					ask: ask ?? "",
 				},
 			});
 		},
@@ -114,6 +120,7 @@ function SetupPage() {
 					start.mutate(new FormData(e.currentTarget));
 				}}
 			>
+				{ask && <AskThisTime question={ask} />}
 				<fieldset>
 					<legend className="pb-2 font-bold text-xl">Problem</legend>
 					<div className="divide-y border-y">
@@ -155,7 +162,11 @@ function SetupPage() {
 					label="Company"
 					hint="Optional. The score then asks for the level of that role."
 				>
-					<select name="company" defaultValue="" className={inputClass}>
+					<select
+						name="company"
+						defaultValue={company ?? ""}
+						className={inputClass}
+					>
 						<option value="">None, general practice</option>
 						{data.companies.map((c) => (
 							<option key={c.slug} value={c.slug}>

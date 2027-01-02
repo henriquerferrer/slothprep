@@ -54,6 +54,11 @@ export function Result({
 					limit={told.limit}
 				/>
 				<dl className="divide-y border-y">
+					{told.closer && (
+						<Row title="Another story">
+							“{told.closer.title}” may be closer to this question.
+						</Row>
+					)}
 					<Row title="Left out">
 						{told.missing.length > 0 ? (
 							<Lines lines={told.missing} />

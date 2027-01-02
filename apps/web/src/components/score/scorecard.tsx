@@ -181,7 +181,7 @@ function Next({
 		<Section title="Practise next">
 			<div className="grid max-w-prose justify-items-start gap-3">
 				<p>
-					Your weakest point was <strong>{weakest.label.toLowerCase()}</strong>.
+					Your weakest point was <strong>{weakest.label.toLowerCase()}</strong>.{" "}
 					{isDesignDimension(weakest.id)
 						? "Have an answer to this in your next design:"
 						: "A new question for it:"}
@@ -192,7 +192,11 @@ function Next({
 				)}
 				{progressProblem && <ErrorNote>{progressProblem}</ErrorNote>}
 				{isDesignDimension(weakest.id) ? (
-					<Link to="/design" className={buttonClass()}>
+					<Link
+						to="/design"
+						search={{ ask: weakest.question }}
+						className={buttonClass()}
+					>
 						Choose the next problem
 					</Link>
 				) : (

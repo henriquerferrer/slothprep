@@ -1,0 +1,53 @@
+## B. UI
+
+### B1. Leaving a talk in the middle loses it
+- **Severity:** medium. **Lens:** flow, states.
+- **Where:** `apps/web/src/components/present/room.tsx:55`
+- **Steps:**
+  1. Start a talk and say something to two slides.
+  2. Press "Today", then "Present", then the deck.
+- **Observed:**
+  - No warning on leaving, and no "Not finished" list, which Mock and Design both have. "Go to the first slide" starts from nothing.
+  - Only the browser's Back button could find the talk again.
+  - Read only: the talk is kept in `sessionStorage` until the end, so closing the tab loses all of it. The room has no way to stop before the last slide.
+- **Expected:** An unfinished talk is offered again, or leaving asks first.
+- **Reproduced**, except where marked.
+
+### B2. Typed or edited slides vanish without a word
+- **Severity:** medium. **Lens:** states.
+- **Where:** `apps/web/src/components/present/deck-form.tsx:22`
+- **Steps:** Write a deck under "Add a deck", press "Today", go back.
+- **Observed:** The box is empty and nothing was asked. The form for editing a deck is the same component (that part read).
+- **Expected:** The question the story editor asks: "Your edits are not saved."
+- **Reproduced** for a new deck.
+
+### B3. Today says no design was finished in 45 minutes when one was
+- **Severity:** medium. **Lens:** contract.
+- **Where:** `packages/core/src/readiness.ts:78`
+- **Steps:** Finish all five steps well inside 45 minutes and get "No hire".
+- **Observed:** "One system design finished in 45 minutes: 0 of 1". The rule also needs a hire with at least medium confidence, which is not said. The criterion for mock interviews does say it.
+- **Expected:** The label names the whole condition.
+- **Reproduced.**
+
+### B4. A due design question disappears when it is opened
+- **Severity:** medium. **Lens:** flow.
+- **Where:** `apps/web/src/routes/index.tsx:52`
+- **Steps:** Have a scored design whose weakest point is due. Press that question on Today.
+- **Observed:** The general list of problems opens and the question is nowhere on it. The score page says "Have an answer to this in your next design", but its button also links to plain `/design` (read). A due question from a mock interview is carried into the form.
+- **Expected:** The question is shown while choosing the problem and while designing.
+- **Reproduced.**
+
+### B5. A due "drill with an assistant" leads to a button that starts without one
+- **Severity:** low. **Lens:** flow.
+- **Where:** `apps/web/src/routes/drills/$id.tsx:35`
+- **Steps:** On Today press "Key-value store, drill with an assistant", then the main button, "Start the clock".
+- **Observed:** The drill starts alone. The page does not say which kind is due. The two kinds count apart, so the due one stays due (read).
+- **Expected:** The due kind is named, or is the main button.
+- **Reproduced**, except where marked.
+
+### B6. Two sentences run together on every score
+- **Severity:** low. **Lens:** contract.
+- **Where:** `apps/web/src/components/score/scorecard.tsx:184`
+- **Observed:** "Your weakest point was requirements and scope.Have an answer to this in your next design:". The space was lost in F5, and the text for mock interviews has the same gap (read).
+- **Expected:** A space.
+- **Reproduced** on a design.

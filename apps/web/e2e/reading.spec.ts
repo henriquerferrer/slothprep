@@ -14,6 +14,7 @@ const ROUTES = [
 	"/notes/study-plan",
 	"/practice",
 	"/mock",
+	"/questions",
 	"/mock/names",
 	"/mock/briefing?company=northwind-robotics-senior-platform-engineer",
 	"/rehearse",
@@ -89,6 +90,67 @@ test("a company page joins rounds, sources, report and sessions", async ({
 	await expect(
 		page.getByRole("heading", { name: "Why Northwind?" }),
 	).toBeVisible();
+});
+
+test("an interview leads to the exercise that prepares for it", async ({
+	page,
+}) => {
+	await page.goto("/companies");
+	await page.getByRole("link", { name: /Halcyon Health/ }).click();
+	await page
+		.getByRole("list", { name: "Practise for System design" })
+		.getByRole("link", { name: "Design a system" })
+		.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		"System design",
+	);
+	await expect(
+		page.getByRole("combobox", { name: /^Company/ }),
+	).not.toHaveValue("");
+
+	await page.goto("/companies/northwind-robotics-senior-platform-engineer");
+	await page
+		.getByRole("list", { name: "Practise for Recruiter screen" })
+		.getByRole("link", { name: "Mock recruiter screen" })
+		.click();
+	await expect(page.getByRole("combobox", { name: "Round" })).toHaveValue(
+		"screen",
+	);
+	await expect(page.getByRole("combobox", { name: "Company" })).toHaveValue(
+		"northwind-robotics-senior-platform-engineer",
+	);
+});
+
+test("the drills for an interview with an assistant start with one", async ({
+	page,
+}) => {
+	await page.goto("/drills?with=assistant");
+	const drills = page.getByRole("main").locator('a[href^="/drills/"]');
+	const links = await drills
+		.filter({ hasNotText: "Log a problem" })
+		.evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+	expect(links.length).toBeGreaterThan(5);
+	for (const href of links) expect(href).toContain("?with=assistant");
+});
+
+test("a story says which of its figures the CV does not have", async ({
+	page,
+}) => {
+	await page.goto("/stories/saying-no-to-the-rewrite");
+	const figures = page.getByRole("region", { name: "Figures" });
+	await expect(figures).toContainText("Your CV does not have “60%”");
+	await page.goto("/stories/the-queue-that-ate-tuesday");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expect(figures).toHaveCount(0);
+});
+
+test("History sums up the week", async ({ page }) => {
+	await page.goto("/history");
+	const week = page.getByRole("region", { name: "This week" });
+	await expect(week).toContainText("Came up more than once: conflict.");
+	await expect(week).toContainText(
+		"How do you know that no parcel update got lost?",
+	);
 });
 
 test("a request from another site is refused", async ({ request }) => {

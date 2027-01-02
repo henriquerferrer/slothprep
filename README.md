@@ -4,12 +4,12 @@ Interview practice studio, built on [career-ops](https://github.com/career-ops-h
 
 It reads your career-ops folder and adds the practice side: a story bank with
 coverage per competency, a prep page per company, timed multi-level coding
-drills with hidden tests, and mock interviews that are scored and bring your
-weak spots back on a schedule. It runs locally; your data stays in your
-career-ops folder and nothing is sent anywhere except through your own Claude
-Code.
+drills with hidden tests, system designs, presentations, and mock interviews, by
+text or voice. Each is scored and brings your weak spots back on a schedule. It
+runs locally; your data stays in your career-ops folder and nothing is sent
+anywhere except through your own Claude Code.
 
-Status: early. See `ROADMAP.md`.
+What was built, and in which order, is in `ROADMAP.md`.
 
 ## Run
 
@@ -44,6 +44,13 @@ Questions without a source in those files are marked as inferred, and lines that
 make a claim from `retracted-claims.md` are left out. Rehearse tells a story back
 to you: from memory, in one minute, for another question, against a sceptic, or
 from a cold question.
+
+Questions you were asked in real interviews are kept in career-ops' own
+`interview-prep/question-bank.md`, each with how it went. When you answer one again
+in practice, its mark changes; your words in the file stay as they are. If your
+career-ops has the scripts `story-provenance-check.mjs`, `match-star.mjs` and
+`weekly-digest.mjs`, slothprep runs them to show which figures in a story your CV
+does not have, which story fits a question best, and how the week went.
 
 When a drill is over you can ask for a review of your code. It points at your
 lines and never writes code.
@@ -80,8 +87,9 @@ Slides are Markdown files in `interview-prep/presentations/`, with a line of
 three dashes between slides; add them there or on the page. You talk to them,
 with the arrow keys or a clicker, while a panel cuts in with questions. Then you
 see which slides you read out word for word, which numbers you said differently
-from the slide, time and pace, and what Claude says came across. Pictures are not
-shown. PowerPoint files have to be written out as Markdown first.
+from the slide, time and pace, and what Claude says came across. A talk you
+leave in the middle waits in your browser until you go on. Pictures are not shown.
+PowerPoint files have to be written out as Markdown first.
 
 ## System design
 

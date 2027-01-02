@@ -1,3 +1,4 @@
+import { COMPETENCIES } from "@slothprep/core/competencies";
 import { longDate } from "@slothprep/core/dates";
 import { STANCE_LABEL, STANCES } from "@slothprep/core/plan-labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -136,6 +137,7 @@ export function CompanyPlan({ slug }: { slug: string }) {
 
 type PlanQuestion = {
 	question: string;
+	competency: string | null;
 	inferred: boolean;
 	source: string | null;
 	strong: string[];
@@ -145,6 +147,7 @@ type PlanQuestion = {
 };
 
 function Question({ slug, q }: { slug: string; q: PlanQuestion }) {
+	const tests = COMPETENCIES.find((c) => c.id === q.competency)?.label;
 	return (
 		<li className="grid gap-2 py-4">
 			<div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
@@ -163,6 +166,9 @@ function Question({ slug, q }: { slug: string; q: PlanQuestion }) {
 					<span className="sr-only">: {q.question}</span>
 				</Link>
 			</div>
+			{tests && (
+				<p className="text-muted-foreground">Tests {tests.toLowerCase()}</p>
+			)}
 			{q.inferred && q.source && (
 				<p className="max-w-prose text-muted-foreground">
 					Rests on “{q.source}”

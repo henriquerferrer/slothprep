@@ -6,6 +6,7 @@ import {
 	PROJECTS,
 	type ProjectName,
 	repo,
+	SCRIPTS,
 	stateDir,
 	voiceLog,
 } from "./e2e/env";
@@ -37,6 +38,7 @@ export default defineConfig({
 			`rm -rf "${dataDir(name)}"`,
 			`mkdir -p "${dataDir(name)}"`,
 			`cp -R "${FIXTURE}" "${careerOpsDir(name)}"`,
+			`cp "${SCRIPTS}/"*.mjs "${careerOpsDir(name)}/"`,
 			`cp e2e/progress.json "${careerOpsDir(name)}/interview-prep/"`,
 			"node .output/server/index.mjs",
 		].join(" && "),

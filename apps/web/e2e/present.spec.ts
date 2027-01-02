@@ -327,3 +327,250 @@ test("a deck is added from text, changed, and refused when it has no slides", as
 		if (existsSync(file)) rmSync(file);
 	}
 });
+
+test("a deck changed elsewhere is not replaced before both are seen", async ({
+	page,
+}, info) => {
+	const file = join(
+		careerOpsDir(info.project.name),
+		"interview-prep/presentations/a-changed-deck.md",
+	);
+	writeFileSync(file, "# A changed deck\n\n---\n\n## Mine\n");
+	try {
+		await page.goto("/present/a-changed-deck");
+		await page.getByRole("button", { name: "Edit the text" }).click();
+		const text = page.getByRole("textbox", { name: "Slides" });
+		await text.fill("# A changed deck\n\n---\n\n## My edit\n");
+		writeFileSync(file, "# A changed deck\n\n---\n\n## Theirs\n");
+		// The page reads the file again when one comes back to it.
+		await page.evaluate(() =>
+			document.dispatchEvent(new Event("visibilitychange")),
+		);
+		await expect(
+			page.getByRole("button", { name: "Save the changes" }),
+		).toBeVisible();
+		await page.waitForTimeout(500);
+		await page.getByRole("button", { name: "Save the changes" }).click();
+		await expect(page.getByRole("alert")).toContainText(
+			"changed in another program",
+		);
+		expect(readFileSync(file, "utf8")).toContain("## Theirs");
+		await expect(text).toHaveValue(/My edit/);
+		await page.getByText("The file as it is now").click();
+		await expect(page.getByText("## Theirs")).toBeVisible();
+		await fits(page);
+		await page.getByRole("button", { name: "Replace it with mine" }).click();
+		await expect(
+			page.locator("summary").filter({ hasText: "My edit" }),
+		).toBeVisible();
+		expect(readFileSync(file, "utf8")).toContain("## My edit");
+	} finally {
+		rmSync(file, { force: true });
+	}
+});
+
+test("leaving with slides that are not saved asks first", async ({ page }) => {
+	const history = page.getByRole("link", { name: "History" }).first();
+	const text = page.getByRole("textbox", { name: "Slides" });
+	await page.goto("/present");
+	await text.fill("# Half a deck");
+	await history.click();
+	await expect(page.getByText("Your edits are not saved")).toBeVisible();
+	await fits(page);
+	await page.getByRole("button", { name: "Keep editing" }).click();
+	await expect(text).toHaveValue("# Half a deck");
+	await expect(text).toBeFocused();
+
+	await text.fill("");
+	await page.getByRole("link", { name: /^Moving parcels/ }).click();
+	await page.getByRole("button", { name: "Edit the text" }).click();
+	await text.fill("# Something else");
+	await history.click();
+	await page.getByRole("button", { name: "Discard edits" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("History");
+});
+
+test("a talk left in the middle is found again, and can end before the last slide", async ({
+	page,
+	context,
+}, info) => {
+	await begin(page, "None", "None");
+	await page.getByRole("button", { name: "Type instead" }).click();
+	const say = page.getByLabel("What you say to this slide");
+	await say.fill("Hello, all.");
+	await page.getByRole("button", { name: "Next slide" }).click();
+	await say.fill("This is the problem.");
+	await page.getByRole("link", { name: "Stories" }).first().click();
+	await expect(page.getByRole("heading", { level: 1 })).toContainText("tories");
+
+	// Also in another tab, and after the browser was closed.
+	const other = await context.newPage();
+	await other.goto("/present");
+	const open = other.getByRole("region", { name: "Not finished" });
+	await expect(open.getByRole("link")).toContainText("at slide 2 of 5");
+	await other.close();
+
+	await page.goto(`/present/${DECK}`);
+	const unfinished = page.getByRole("region", { name: "Not finished" });
+	await expect(unfinished.getByRole("listitem")).toHaveCount(1);
+	await fits(page);
+	await unfinished.getByRole("link").click();
+	await expect(say).toHaveValue("This is the problem.");
+	await page.getByRole("button", { name: "End the talk here" }).click();
+	await expect(page).toHaveURL(/\/present\/report\//);
+	expect(talkOf(info.project.name, page).parts).toHaveLength(2);
+
+	await page.goto("/present");
+	await expect(unfinished).toHaveCount(0);
+});
+
+test("an unfinished talk can be deleted, and a finished one is not begun again", async ({
+	page,
+}) => {
+	await begin(page, "None", "None");
+	const room = page.url();
+	await page.getByRole("button", { name: "Type instead" }).click();
+	await page.getByLabel("What you say to this slide").fill("Hello, all.");
+	await page.goto("/present");
+	const unfinished = page.getByRole("region", { name: "Not finished" });
+	await unfinished.getByRole("button", { name: "Delete" }).click();
+	await page.waitForTimeout(800);
+	await page.getByRole("button", { name: "Delete this talk" }).click();
+	await expect(unfinished).toHaveCount(0);
+
+	await page.goto(room);
+	await page.getByRole("button", { name: "Type instead" }).click();
+	await page.getByLabel("What you say to this slide").fill("Hello again.");
+	await page.getByRole("button", { name: "End the talk here" }).click();
+	await expect(page).toHaveURL(/\/present\/report\//);
+	await page.goto(room);
+	await expect(page).toHaveURL(/\/present\/report\//);
+});
+
+test("an answer to the panel is enough to find a talk again", async ({
+	page,
+}) => {
+	await begin(page, "One", "None");
+	await page.getByRole("button", { name: "Type instead" }).click();
+	for (let i = 2; i <= 3; i++) {
+		await page.getByRole("button", { name: "Next slide" }).click();
+		await expect(page.getByText(`Slide ${i} of 5`)).toBeVisible();
+	}
+	await page.getByRole("button", { name: "Next slide" }).click();
+	await page.getByLabel("Your answer").fill("The list would run full.");
+	await page.goto("/present");
+	const unfinished = page.getByRole("region", { name: "Not finished" });
+	await unfinished.getByRole("link").click();
+	await expect(page.getByLabel("Your answer")).toHaveValue(
+		"The list would run full.",
+	);
+	await page.goto("/present");
+	await unfinished.getByRole("button", { name: "Delete" }).click();
+	await page.waitForTimeout(800);
+	await page.getByRole("button", { name: "Delete this talk" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+test("a second tab does not take away an answer that is being typed", async ({
+	page,
+	context,
+}) => {
+	await begin(page, "None", "One");
+	await page.getByRole("button", { name: "Type instead" }).click();
+	await page.getByLabel("What you say to this slide").fill("Hello, all.");
+	const other = await context.newPage();
+	let late = false;
+	await other.route("**/_serverFn/**", async (route) => {
+		if (route.request().postData()?.includes("ended")) {
+			await new Promise((r) => setTimeout(r, 2000));
+			late = true;
+		}
+		await route.continue();
+	});
+	await other.goto(page.url());
+	await expect(other.getByLabel("What you say to this slide")).toHaveValue(
+		"Hello, all.",
+	);
+	await page
+		.getByRole("button", { name: "End here and take questions" })
+		.click();
+	const answer = page.getByLabel("Your answer");
+	await answer.fill("My long answer");
+	await expect.poll(() => late).toBe(true);
+	await page.waitForTimeout(1500);
+	await expect(answer).toHaveValue("My long answer");
+	await other.close();
+});
+
+test("a talk outlives its deck, and a finished one is not listed", async ({
+	page,
+}, info) => {
+	const file = join(
+		careerOpsDir(info.project.name),
+		"interview-prep/presentations/a-short-life.md",
+	);
+	writeFileSync(file, "# A short life\n\n---\n\n# The end\n");
+	try {
+		await page.goto("/present/a-short-life");
+		await page
+			.getByRole("group", { name: "Questions in the middle of it" })
+			.getByLabel("None")
+			.check();
+		await page
+			.getByRole("group", { name: "Questions at the end" })
+			.getByLabel("None")
+			.check();
+		await page.getByRole("button", { name: "Go to the first slide" }).click();
+		await page.getByRole("button", { name: "Type instead" }).click();
+		await page.getByLabel("What you say to this slide").fill("Hello, all.");
+		rmSync(file);
+		await page.goto("/present");
+		const unfinished = page.getByRole("region", { name: "Not finished" });
+		await unfinished.getByRole("link").click();
+		await expect(page.getByLabel("What you say to this slide")).toHaveValue(
+			"Hello, all.",
+		);
+		// It arrives, but the page never hears that it did.
+		await page.route("**/_serverFn/**", async (route) => {
+			if (!route.request().postData()?.includes("Hello, all.")) {
+				return route.continue();
+			}
+			await route.fetch();
+			await route.abort();
+		});
+		await page.getByRole("button", { name: "End the talk here" }).click();
+		await expect(page.getByRole("alert")).toBeVisible();
+		await page.goto("/present");
+		await expect(
+			page.getByRole("region", { name: "Your decks" }),
+		).toBeVisible();
+		await expect(unfinished).toHaveCount(0);
+	} finally {
+		rmSync(file, { force: true });
+	}
+});
+
+test("saving while the page asks about unsaved edits stays on the deck", async ({
+	page,
+}, info) => {
+	const file = join(
+		careerOpsDir(info.project.name),
+		"interview-prep/presentations/back-and-save.md",
+	);
+	writeFileSync(file, "# Back and save\n");
+	try {
+		await page.goto("/present");
+		await page.getByRole("link", { name: /^Back and save/ }).click();
+		await page.getByRole("button", { name: "Edit the text" }).click();
+		await page
+			.getByRole("textbox", { name: "Slides" })
+			.fill("# Back and save\n\n---\n\n# Two");
+		await page.goBack();
+		await expect(page.getByText("Your edits are not saved")).toBeVisible();
+		await page.getByRole("button", { name: "Save the changes" }).click();
+		await expect(page.getByText("2 slides")).toBeVisible();
+		await expect(page).toHaveURL(/\/present\/back-and-save$/);
+	} finally {
+		rmSync(file, { force: true });
+	}
+});

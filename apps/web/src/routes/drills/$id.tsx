@@ -1,12 +1,17 @@
 import { clock, localDay, longDate } from "@slothprep/core/dates";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { z } from "zod";
 import { NotFound } from "#/components/not-found";
 import { Button, ErrorNote, PageHeader, Section } from "#/components/ui";
 import { pageTitle, problemText } from "#/lib/page";
 import { drillQuery, startDrill } from "#/server/drills";
 
 export const Route = createFileRoute("/drills/$id")({
+	validateSearch: z.object({
+		/** The way in which it is due, or asked for in an interview. */
+		with: z.literal("assistant").optional().catch(undefined),
+	}),
 	loader: ({ context, params }) =>
 		context.queryClient.ensureQueryData(drillQuery(params.id)),
 	head: ({ loaderData }) => pageTitle(loaderData?.title ?? "Drill"),
@@ -15,6 +20,7 @@ export const Route = createFileRoute("/drills/$id")({
 
 function DrillPage() {
 	const { id } = Route.useParams();
+	const assisted = Route.useSearch().with === "assistant";
 	const navigate = Route.useNavigate();
 	const { data: drill } = useSuspenseQuery(drillQuery(id));
 	const start = useMutation({
@@ -23,31 +29,47 @@ function DrillPage() {
 			navigate({ to: "/drills/attempts/$id", params: { id: attempt } }),
 	});
 	if (!drill) return <NotFound what="drill" />;
+	const open = drill.attempts.find((a) => a.id === drill.open);
 	return (
 		<>
 			<PageHeader
 				title={drill.title}
 				lead={drill.summary}
 				actions={
-					<>
-						{!drill.open && (
-							<Button
-								variant="quiet"
-								onClick={() => start.mutate(true)}
-								disabled={start.isPending}
-							>
-								Start with an assistant
-							</Button>
-						)}
+					drill.open ? (
 						<Button
 							onClick={() => start.mutate(false)}
 							disabled={start.isPending}
 						>
-							{drill.open ? "Continue" : "Start the clock"}
+							Continue
 						</Button>
-					</>
+					) : (
+						// What it is due for is the main button.
+						[!assisted, assisted].map((withOne) => (
+							<Button
+								key={String(withOne)}
+								variant={withOne === assisted ? "primary" : "quiet"}
+								onClick={() => start.mutate(withOne)}
+								disabled={start.isPending}
+							>
+								{withOne
+									? "Start with an assistant"
+									: assisted
+										? "Start alone"
+										: "Start the clock"}
+							</Button>
+						))
+					)
 				}
 			/>
+			{assisted && (
+				<p className="max-w-prose pb-6">
+					You came to do this one with an assistant.
+					{open &&
+						!open.assisted &&
+						" An attempt alone is still open. End it first."}
+				</p>
+			)}
 			{start.error && <ErrorNote>{problemText(start.error)}</ErrorNote>}
 			<div className="grid gap-x-12 lg:grid-cols-2">
 				<Section title="Levels" aside={`${drill.minutes} minutes`}>

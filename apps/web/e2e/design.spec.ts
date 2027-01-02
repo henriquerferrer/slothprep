@@ -128,7 +128,7 @@ test("a design goes step by step, each after a review, and is scored", async ({
 	await expect(page.getByText("There is no answer.")).toHaveCount(4);
 	await expect(
 		page.getByRole("link", { name: "Choose the next problem" }),
-	).toHaveAttribute("href", "/design");
+	).toHaveAttribute("href", /^\/design\?ask=Which\+result/);
 	// Its levels are not mixed with those of interviews.
 	await page.goto("/history");
 	await expect(

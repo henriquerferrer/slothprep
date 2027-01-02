@@ -2,6 +2,7 @@ import { localDay, longDate } from "@slothprep/core/dates";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { DeckForm } from "#/components/present/deck-form";
+import { UnfinishedTalks } from "#/components/present/unfinished";
 import { Empty, ErrorNote, PageHeader, Section } from "#/components/ui";
 import { pageTitle } from "#/lib/page";
 import { decksQuery, saveDeck } from "#/server/talks";
@@ -21,7 +22,14 @@ function DecksPage() {
 	const add = useMutation({
 		mutationFn: (text: string) =>
 			saveDeck({ data: { id: null, text, before: null } }),
-		onSuccess: (id) => navigate({ to: "/present/$id", params: { id } }),
+		onSuccess: (result) => {
+			if (!result.saved) throw new Error("This deck is there already.");
+			return navigate({
+				to: "/present/$id",
+				params: { id: result.id },
+				ignoreBlocker: true,
+			});
+		},
 	});
 	return (
 		<>
@@ -36,6 +44,7 @@ function DecksPage() {
 					</ErrorNote>
 				</div>
 			))}
+			<UnfinishedTalks finished={data.finished} />
 			<Section title="Your decks">
 				{data.decks.length > 0 ? (
 					<ul className="divide-y border-y">

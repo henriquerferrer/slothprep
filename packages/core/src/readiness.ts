@@ -64,7 +64,7 @@ export function readiness(p: Progress): Criterion[] {
 		),
 		judge(
 			"stories",
-			"Six stories told in two minutes each",
+			"Six stories told in two minutes each, answering what was asked and true to what you wrote",
 			6,
 			// The latest full telling; the one-minute exercise is something else.
 			items("story").flatMap(
@@ -75,7 +75,7 @@ export function readiness(p: Progress): Criterion[] {
 		),
 		judge(
 			"design",
-			"One system design finished in 45 minutes",
+			"One system design finished in 45 minutes and judged a hire, with medium or high confidence",
 			1,
 			results("design"),
 			(r) => wentWell(r) && r.seconds <= DESIGN_SECONDS,

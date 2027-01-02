@@ -146,8 +146,10 @@ const getCompany = createServerFn({ method: "GET" })
 		if (!company) return null;
 		const { stories } = storiesIfReadable();
 		const { sessions } = ws.sessions();
+		const { askedAt } = await import("./bank.server");
 		return {
 			...company,
+			asked: askedAt(company.company),
 			plan: (company.report?.plan ?? []).map((p) => ({
 				...p,
 				storyId:
@@ -164,6 +166,29 @@ const getCompany = createServerFn({ method: "GET" })
 				})),
 		};
 	});
+
+const getBank = createServerFn({ method: "GET" }).handler(async () => {
+	const { questionBank } = await import("./bank.server");
+	return questionBank();
+});
+
+/** What career-ops says about the figures in a story. Null without its script. */
+const getFigures = createServerFn({ method: "GET" })
+	.validator(Id)
+	.handler(async ({ data }) => {
+		const { workspace } = await import("./open.server");
+		const { storyFigures } = await import("@slothprep/core/career-ops-scripts");
+		const ws = workspace();
+		const story = ws.stories().stories.find((s) => s.id === data.id);
+		return story ? storyFigures(ws.root, story.title) : null;
+	});
+
+/** What came up this week, as career-ops counts it. Null without its script. */
+const getWeek = createServerFn({ method: "GET" }).handler(async () => {
+	const { workspace } = await import("./open.server");
+	const { weekDigest } = await import("@slothprep/core/career-ops-scripts");
+	return weekDigest(workspace().root);
+});
 
 const getNote = createServerFn({ method: "GET" })
 	.validator(Id)
@@ -276,6 +301,10 @@ export const storyQuery = (id: string) =>
 export const companiesQuery = files(["companies"], () => getCompanies());
 export const companyQuery = (id: string) =>
 	files(["companies", id], () => getCompany({ data: { id } }));
+export const bankQuery = files(["bank"], () => getBank());
+export const figuresQuery = (id: string) =>
+	files(["figures", id], () => getFigures({ data: { id } }));
+export const weekQuery = files(["week"], () => getWeek());
 export const noteQuery = (id: string) =>
 	files(["notes", id], () => getNote({ data: { id } }));
 export const historyQuery = files(["history"], () => getHistory());

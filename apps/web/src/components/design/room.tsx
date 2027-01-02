@@ -28,6 +28,7 @@ import {
 	type PageDesign,
 	submitStep,
 } from "#/server/design";
+import { AskThisTime } from "./ask";
 import { DiagramParts, Drawing } from "./diagram";
 
 interface Draft {
@@ -291,6 +292,7 @@ export function DesignRoom({ design }: { design: PageDesign }) {
 					<p className="font-bold text-lg">{problem.title}</p>
 					<p className="whitespace-pre-line pt-1">{problem.text}</p>
 				</div>
+				{design.ask && <AskThisTime question={design.ask} />}
 				<TimeRuler
 					label="This step"
 					seconds={Math.round(thisStep)}

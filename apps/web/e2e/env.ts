@@ -6,6 +6,8 @@ export const repo = (p: string) =>
 	fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 
 export const FIXTURE = repo("fixtures/career-ops");
+/** Stand-ins for the scripts of career-ops that slothprep runs. */
+export const SCRIPTS = repo("packages/core/test-support/career-ops-scripts");
 
 // Each project gets its own server and its own copy of the fictional fixture,
 // so a test that saves never touches the repo or the other project.

@@ -1,6 +1,7 @@
 import { withoutPictureData } from "@slothprep/core/deck";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Button, ErrorNote, Field, inputClass } from "#/components/ui";
+import { Unsaved } from "#/components/unsaved";
 import { problemText } from "#/lib/page";
 
 /** Slides as text, typed, pasted or from a file. */
@@ -9,6 +10,7 @@ export function DeckForm({
 	action,
 	saving,
 	problem,
+	note,
 	onSave,
 	children,
 }: {
@@ -16,12 +18,15 @@ export function DeckForm({
 	action: string;
 	saving: boolean;
 	problem: Error | null;
+	/** Something to read before saving. */
+	note?: ReactNode;
 	onSave: (text: string) => void;
 	children?: ReactNode;
 }) {
 	const [text, setText] = useState(initial);
 	const [unread, setUnread] = useState(false);
 	const [smaller, setSmaller] = useState(false);
+	const box = useRef<HTMLTextAreaElement>(null);
 	return (
 		<form
 			className="grid max-w-2xl gap-5"
@@ -33,6 +38,7 @@ export function DeckForm({
 			<Field label="From a file" hint="Markdown, as Marp or Slidev use it.">
 				<input
 					type="file"
+					disabled={saving}
 					accept=".md,.markdown,.txt,text/markdown,text/plain"
 					className={`${inputClass} file:mr-4 file:cursor-pointer file:border-0 file:bg-transparent file:font-semibold`}
 					onChange={async (e) => {
@@ -70,6 +76,9 @@ export function DeckForm({
 				hint="A line with three dashes starts the next slide. What follows “Note:” is only for you."
 			>
 				<textarea
+					ref={box}
+					// What is typed now would not be in the file.
+					readOnly={saving}
 					rows={12}
 					value={text}
 					onChange={(e) => setText(e.target.value)}
@@ -80,6 +89,8 @@ export function DeckForm({
 				/>
 			</Field>
 			{problem && <ErrorNote>{problemText(problem)}</ErrorNote>}
+			{note}
+			<Unsaved dirty={text !== initial} onStay={() => box.current?.focus()} />
 			<div className="flex flex-wrap gap-3">
 				<Button type="submit" disabled={saving || !text.trim()}>
 					{saving ? "Saving" : action}

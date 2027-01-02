@@ -1,21 +1,24 @@
-import { claimedIn } from "@slothprep/core/claims";
 import { deckProblem, parseDeck } from "@slothprep/core/deck";
-import { measureAnswer } from "@slothprep/core/measure";
 import { claimsNotToMake, houseRules } from "@slothprep/core/plan";
 import {
 	analyseDelivery,
+	countTalks,
+	type NotToSay,
 	openTalks,
 	rateTalk,
 	reviewTalk,
 	type Talk,
 	type Talks,
+	talkFacts,
+	talkKey,
 } from "@slothprep/core/presentation";
-import { record, schedule, withdraw } from "@slothprep/core/schedule";
+import { type Progress, schedule } from "@slothprep/core/schedule";
 import { deckPath } from "@slothprep/core/workspace";
 import { env } from "#/env";
 import { stateDir } from "./drills.server";
 import { confidentialNames } from "./mock.server";
 import { workspace } from "./open.server";
+import { readProgress } from "./progress.server";
 import { voiceInstalled } from "./voice.server";
 
 let opened: Talks | undefined;
@@ -37,6 +40,7 @@ export function allDecks() {
 	const { decks, problems } = workspace().decks();
 	return {
 		problems,
+		finished: given.map((t) => t.id),
 		decks: decks.map(({ id, deck }) => ({
 			id,
 			title: deck.title,
@@ -63,55 +67,45 @@ export function oneDeck(id: string) {
 	};
 }
 
+/** Saves a deck. Changed by another program since, it is left as it is. */
 export function putDeck(
 	id: string | null,
 	text: string,
+	/** What the file said when it was opened. Null when there was none. */
 	before: string | null,
-) {
+): { saved: true; id: string } | { saved: false; now: string | null } {
 	const deck = parseDeck(text);
 	const problem = deckProblem(deck);
 	if (problem) throw new Error(problem);
 	const ws = workspace();
 	const at = id ?? ws.newDeckId(deck.title);
+	const now = ws.read(deckPath(at));
+	if (now !== before) return { saved: false, now };
 	ws.write(deckPath(at), text.endsWith("\n") ? text : `${text}\n`, {
-		expected: id === null ? null : before,
+		expected: before,
 	});
-	return at;
+	return { saved: true, id: at };
 }
 
-/** Everything about a talk that is worked out anew each time it is shown. */
-function facts(talk: Talk) {
-	const said = talk.parts.map((p) => p.text).join("\n");
-	return {
-		delivery: analyseDelivery(talk.slides, talk.parts, talk),
-		claims: claimsNotToMake(workspace(), []).filter((c) => claimedIn(said, c)),
-		names: measureAnswer(said, { seconds: 0, names: confidentialNames() })
-			.names,
-	};
+const notToSay = (): NotToSay => ({
+	retracted: claimsNotToMake(workspace(), []),
+	names: confidentialNames(),
+});
+
+/** Every reviewed talk, counted into progress. */
+export function withTalks(before: Progress): Progress {
+	try {
+		return countTalks(before, talks().list(), notToSay);
+	} catch {
+		// A file with what not to say cannot be read, and the talk waits for it.
+		// Everything else that was practised does not.
+		return before;
+	}
 }
 
 // Like scoring, a review goes on without the page that asked for it.
 const running = new Set<string>();
 const failed = new Map<string, string>();
-
-function count(talk: Talk) {
-	if (!talk.review) return;
-	const { delivery, claims, names } = facts(talk);
-	const rating = rateTalk(delivery, talk.review, { claims, names });
-	workspace().updateProgress((p) =>
-		record(
-			withdraw(p, talk.id),
-			{ key: `talk:${talk.deck}`, kind: "talk", title: talk.title },
-			{
-				ref: talk.id,
-				at: talk.at,
-				rating,
-				seconds: delivery.seconds,
-				limit: delivery.limit,
-			},
-		),
-	);
-}
 
 export function startTalkReview(id: string): void {
 	const talk = talks().get(id);
@@ -124,10 +118,8 @@ export function startTalkReview(id: string): void {
 		retracted: claimsNotToMake(ws, []),
 		rules: houseRules(ws),
 	})
-		.then((review) => {
-			talks().reviewed(id, review);
-			count({ ...talk, review });
-		})
+		// It is counted when progress is read, like drills and scores.
+		.then((review) => talks().reviewed(id, review))
 		.catch((e) => {
 			failed.set(
 				id,
@@ -151,21 +143,18 @@ export function saveTalk(talk: Omit<Talk, "at" | "review" | "title">): void {
 export function talkReport(id: string) {
 	const talk = talks().get(id);
 	if (!talk) return null;
-	const { progress } = workspace().progress();
+	const { progress, problem: progressProblem } = readProgress();
+	const key = talkKey(talk);
 	const due = progress
-		? schedule(progress).find((i) => i.key === `talk:${talk.deck}`)?.due
+		? schedule(progress).find((i) => i.key === key)?.due
 		: null;
-	const known = facts(talk);
+	const known = talkFacts(talk, notToSay());
 	return {
 		...talk,
 		...known,
-		rating:
-			talk.review &&
-			rateTalk(known.delivery, talk.review, {
-				claims: known.claims,
-				names: known.names,
-			}),
+		rating: talk.review && rateTalk(known.delivery, talk.review, known),
 		due: due ?? null,
+		progressProblem,
 		running: running.has(id),
 		problem: failed.get(id) ?? null,
 	};

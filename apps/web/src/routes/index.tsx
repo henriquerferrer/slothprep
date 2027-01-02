@@ -46,11 +46,20 @@ function DueLink({ item }: { item: DueItem }) {
 		</>
 	);
 	return item.kind === "drill" || item.kind === "assisted" ? (
-		<Link to="/drills/$id" params={{ id }} className={className}>
+		<Link
+			to="/drills/$id"
+			params={{ id }}
+			search={item.kind === "assisted" ? { with: "assistant" } : {}}
+			className={className}
+		>
 			{body}
 		</Link>
 	) : ofDesign ? (
-		<Link to="/design" className={className}>
+		<Link
+			to="/design"
+			search={{ ask: item.title.slice(0, 1000) }}
+			className={className}
+		>
 			{body}
 		</Link>
 	) : item.kind === "question" ? (

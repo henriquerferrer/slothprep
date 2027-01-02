@@ -16,7 +16,8 @@ const root = fileURLToPath(
 	new URL("../../../fixtures/career-ops", import.meta.url),
 );
 const slug = "northwind-robotics-senior-platform-engineer";
-const sources = planSources(openWorkspace(root), slug);
+const ws = openWorkspace(root);
+const sources = planSources(ws, slug);
 
 const question = (over: Partial<PlanDraft["questions"][0]> = {}) => ({
 	question: "How would you find a message that a queue lost?",
@@ -65,6 +66,47 @@ describe("a company plan", () => {
 			true,
 		]);
 		expect(p.questions[2]?.source).toBeNull();
+	});
+
+	it("knows what was asked there before, and that this is no guess", () => {
+		expect(sources.asked).toContainEqual({
+			question: "What is your notice period?",
+			status: "good",
+			note: "",
+		});
+		const p = plan(
+			draft({
+				questions: [question({ source: "What is your notice period?" })],
+			}),
+		);
+		expect(p.questions[0]).toMatchObject({
+			inferred: false,
+			source: "What is your notice period?",
+		});
+	});
+
+	it("believes that they were asked over what the research guessed", () => {
+		const guess = "How would you find a message that a queue lost?";
+		const p = planOf(
+			draft({ questions: [question({ source: guess })] }),
+			{
+				...sources,
+				asked: [{ question: guess, status: "gap", note: "" }],
+			},
+			{ slug, model: "test", at: "2099-01-01T00:00:00.000Z" },
+		);
+		expect(p.questions[0]).toMatchObject({ inferred: false, source: guess });
+	});
+
+	it("is made without a question bank that cannot be read", () => {
+		const broken = {
+			...ws,
+			read: (path: string) => {
+				if (path.endsWith("question-bank.md")) throw new Error("not UTF-8");
+				return ws.read(path);
+			},
+		};
+		expect(planSources(broken, slug).asked).toEqual([]);
 	});
 
 	it("accepts a short reported question, and keeps what the prep file inferred", () => {

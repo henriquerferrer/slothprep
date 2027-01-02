@@ -1,3 +1,4 @@
+import { longDate } from "@slothprep/core/dates";
 import { speakingSeconds } from "@slothprep/core/measure";
 import {
 	STORY_LIMITS,
@@ -7,10 +8,11 @@ import {
 } from "@slothprep/core/stories";
 import {
 	useMutation,
+	useQuery,
 	useQueryClient,
 	useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { NotFound } from "#/components/not-found";
@@ -24,9 +26,10 @@ import {
 	PageHeader,
 	Section,
 } from "#/components/ui";
+import { Unsaved } from "#/components/unsaved";
 import { announce } from "#/lib/announce";
 import { pageTitle, problemText } from "#/lib/page";
-import { saveStory, storyQuery } from "#/server/workspace";
+import { figuresQuery, saveStory, storyQuery } from "#/server/workspace";
 import { storyText } from "./index";
 
 export const Route = createFileRoute("/stories/$id")({
@@ -143,6 +146,7 @@ function Read({ story }: { story: Story }) {
 							{story.lastLine && <p className="pt-3">“{story.lastLine}”</p>}
 						</Section>
 					)}
+					<Figures story={story} />
 					{story.doNotClaim.length > 0 && (
 						<Section title="Do not claim">
 							<ul className="grid gap-2 text-clay">
@@ -158,6 +162,51 @@ function Read({ story }: { story: Story }) {
 	);
 }
 
+const sayProvenance = (text: string) => {
+	const day = /^user-stated\s+(\d{4}-\d{2}-\d{2})$/i.exec(text)?.[1];
+	if (day) return `You confirmed its figures on ${longDate(day)}.`;
+	if (/^source:\s*cv\.md$/i.test(text)) return "Its figures come from your CV.";
+	if (/^derived-unverified$/i.test(text)) {
+		return "Nobody has checked its figures yet.";
+	}
+	if (/^user-cannot-confirm$/i.test(text)) {
+		return "You could not confirm its figures. Tell it without them.";
+	}
+	return text && `Its figures: ${text}`;
+};
+const quoted = (claims: string[]) =>
+	new Intl.ListFormat("en", { type: "conjunction" }).format(
+		claims.map((c) => `“${c}”`),
+	);
+
+/** Where the numbers in a story come from, so that none is said on trust. */
+function Figures({ story }: { story: Story }) {
+	const { data } = useQuery(figuresQuery(story.id));
+	const of = (state: string) =>
+		(data ?? []).filter((f) => f.state === state).map((f) => f.claim);
+	const unverified = of("unverified");
+	const partly = of("partly");
+	const from = sayProvenance(story.provenance.trim());
+	if (!from && unverified.length === 0 && partly.length === 0) return null;
+	return (
+		<Section title="Figures">
+			<div className="grid gap-2">
+				{from && <p>{from}</p>}
+				{unverified.length > 0 && (
+					<p>
+						Your CV does not have {quoted(unverified)}. Know where{" "}
+						{unverified.length === 1 ? "it comes" : "they come"} from before you
+						say {unverified.length === 1 ? "it" : "them"}.
+					</p>
+				)}
+				{partly.length > 0 && (
+					<p>Your CV tells of this, but without {quoted(partly)}.</p>
+				)}
+			</div>
+		</Section>
+	);
+}
+
 const lines = (v: FormDataEntryValue | null) =>
 	String(v ?? "")
 		.split("\n")
@@ -168,11 +217,6 @@ function Edit({ story, version }: Opened) {
 	const navigate = Route.useNavigate();
 	const client = useQueryClient();
 	const [dirty, setDirty] = useState(false);
-	const blocker = useBlocker({
-		shouldBlockFn: () => dirty,
-		enableBeforeUnload: () => dirty,
-		withResolver: true,
-	});
 	const save = useMutation({
 		mutationFn: (edit: { patch: StoryPatch; version: string }) => {
 			const checked = StoryPatchSchema.safeParse(edit.patch);
@@ -336,30 +380,7 @@ function Edit({ story, version }: Opened) {
 						</dl>
 					</section>
 				)}
-				{blocker.status === "blocked" && (
-					<div
-						role="alertdialog"
-						aria-label="Unsaved edits"
-						className="grid gap-3 rounded-lg bg-sunken p-4"
-					>
-						<p className="font-bold">Your edits are not saved.</p>
-						<div className="flex flex-wrap gap-3">
-							<Button
-								type="button"
-								autoFocus
-								onClick={() => {
-									blocker.reset();
-									lastField.current?.focus();
-								}}
-							>
-								Keep editing
-							</Button>
-							<Button type="button" variant="quiet" onClick={blocker.proceed}>
-								Discard edits
-							</Button>
-						</div>
-					</div>
-				)}
+				<Unsaved dirty={dirty} onStay={() => lastField.current?.focus()} />
 				<div className="flex gap-3">
 					<Button type="submit" disabled={save.isPending}>
 						{save.isPending

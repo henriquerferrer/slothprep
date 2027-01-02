@@ -1,7 +1,7 @@
 import { speakingSeconds } from "@slothprep/core/measure";
 import { bySlide, type SlideMark } from "@slothprep/core/spoken";
 import { interruptAfter, type TalkPart } from "@slothprep/core/talk-setup";
-import { useNavigate } from "@tanstack/react-router";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Listening } from "#/components/listening";
@@ -11,7 +11,8 @@ import { announce } from "#/lib/announce";
 import { openSpeaker } from "#/lib/audio/speaker";
 import { useMicrophone } from "#/lib/audio/use-microphone";
 import { problemText } from "#/lib/page";
-import { useStored } from "#/lib/stored";
+import { forgetStored, useStored } from "#/lib/stored";
+import { saidSomething, type TalkSetup, talkDraftKey } from "#/lib/talk-draft";
 import { askPanel, type PageDeck, saveTalk } from "#/server/talks";
 import { sayAloud } from "#/server/voice";
 import { SlideView } from "./slide";
@@ -19,7 +20,13 @@ import { SlideView } from "./slide";
 /** A second press of "Next slide" lands on the button that ends the talk. */
 const DOUBLE_PRESS_MS = 600;
 
+/** Leaving waits this long for the last words to be written down. */
+const LAST_WORDS_MS = 15_000;
+
 interface Kept {
+	deck: string;
+	setup: TalkSetup;
+	startedAt: string;
 	/** As they were when it began, whatever happens to the file. */
 	slides: PageDeck["slides"];
 	slide: number;
@@ -48,11 +55,14 @@ export function TalkRoom({
 	setup,
 }: {
 	run: string;
-	deck: PageDeck;
-	setup: { minutes: number; during: number; after: number; audience: string };
+	deck: Pick<PageDeck, "id" | "slides" | "voice">;
+	setup: TalkSetup;
 }) {
 	const navigate = useNavigate();
-	const [kept, keep] = useStored<Kept>(`talk-${run}`, () => ({
+	const initial = (): Kept => ({
+		deck: deck.id,
+		setup,
+		startedAt: new Date().toISOString(),
 		slides: deck.slides,
 		slide: 0,
 		parts: [],
@@ -65,7 +75,9 @@ export function TalkRoom({
 		answerSeconds: null,
 		stage: "talk",
 		late: 0,
-	}));
+	});
+	const key = talkDraftKey(run);
+	const [kept, keep] = useStored<Kept>(key, initial, "browser");
 	const slides = kept?.slides ?? deck.slides;
 	// What is true right now, for code that waited for something.
 	const now = useRef(kept);
@@ -131,6 +143,18 @@ export function TalkRoom({
 		});
 	}, [stop]);
 
+	// What was said so far is kept, but the last words are still on their way.
+	useBlocker({
+		shouldBlockFn: async () => {
+			await Promise.race([
+				quiet(),
+				new Promise((go) => setTimeout(go, LAST_WORDS_MS)),
+			]);
+			return false;
+		},
+		enableBeforeUnload: () => !isOff.current,
+	});
+
 	const aloud = deck.voice && !typing;
 	const aloudNow = useRef(aloud);
 	aloudNow.current = aloud;
@@ -195,6 +219,8 @@ export function TalkRoom({
 			if (!here.current) return;
 			// It came after the talk was sent off, or after going back to it.
 			if (now.current?.stage !== (ended ? "questions" : "talk")) return;
+			// The same talk in another tab was faster.
+			if (now.current.question !== null || now.current.late !== k.late) return;
 			set({
 				question,
 				about: slide,
@@ -352,9 +378,9 @@ export function TalkRoom({
 	}, [place]);
 	useEffect(() => {
 		if (stage !== "questions" || question !== null || busy || problem) return;
-		if (asksLeft > 0) void askNow.current(slides.length - 1, true);
+		if (asksLeft > 0) void askNow.current(now.current?.slide ?? 0, true);
 		else set({ stage: "over" });
-	}, [stage, question, busy, problem, asksLeft, slides.length, set]);
+	}, [stage, question, busy, problem, asksLeft, set]);
 
 	const save = async () => {
 		const k = now.current;
@@ -372,6 +398,7 @@ export function TalkRoom({
 					parts: allNow.current(k),
 				},
 			});
+			forgetStored(key, "browser");
 			await navigate({
 				to: "/present/report/$talk",
 				params: { talk: run },
@@ -582,6 +609,17 @@ export function TalkRoom({
 									}}
 								>
 									{setup.after > 0 ? "Take questions" : "End the talk"}
+								</Button>
+							)}
+							{next && saidSomething(kept) && (
+								<Button
+									variant="plain"
+									disabled={mic.state === "writing"}
+									onClick={endTalk}
+								>
+									{setup.after > 0
+										? "End here and take questions"
+										: "End the talk here"}
 								</Button>
 							)}
 							{recording && (

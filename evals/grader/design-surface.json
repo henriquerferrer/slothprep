@@ -1,0 +1,83 @@
+{
+	"about": "The usual boxes without sizes, reasons or failures. Not a hire for a senior role.",
+	"expect": {
+		"call": "no-hire",
+		"levels": {
+			"scope": [1, 2],
+			"model": [1, 2],
+			"architecture": [1, 2],
+			"depth": [1, 2],
+			"trade-offs": [1, 2],
+			"failure": [1, 2]
+		},
+		"answers": {
+			"4": ["missed", "thin"],
+			"9": ["thin", "missed"]
+		}
+	},
+	"briefing": "## The role\n\nSenior platform engineer at a parcel company. Owns the event pipeline and the services customers connect to.",
+	"session": {
+		"company": "practice",
+		"role": "Senior Platform Engineer",
+		"round": "system-design",
+		"date": "2026-12-28",
+		"source": "practice",
+		"design": "Webhook delivery",
+		"questions": 5,
+		"delivery": "typed",
+		"answer_seconds": [110, 15, 60, 20, 50, 20, 240, 25, 120, 15],
+		"notes": "",
+		"turns": [
+			{
+				"question": "Design a service that tells customers' servers about events. Customers register an address; every event has to arrive there, even when their server is down for an hour.\n\nRequirements. What does it have to do, what not, and how large is it?",
+				"competencies": [],
+				"answer": "Customers can register a webhook and we send events to it. It should be scalable, reliable and highly available with low latency. There will be a lot of events."
+			},
+			{
+				"question": "What may never happen, whatever else goes wrong?",
+				"competencies": [],
+				"answer": "It should never go down."
+			},
+			{
+				"question": "Entities. Which things does it store, and how do they belong together?",
+				"competencies": [],
+				"answer": "User, Webhook, Event. We store them in a database."
+			},
+			{
+				"question": "What tells a customer's server that it has seen an event already?",
+				"competencies": [],
+				"answer": "I think Kafka does exactly once, so that would not happen."
+			},
+			{
+				"question": "API. How does the outside talk to it?",
+				"competencies": [],
+				"answer": "POST /webhook to create one. And then we send the event to them."
+			},
+			{
+				"question": "How does a customer find out what they missed?",
+				"competencies": [],
+				"answer": "They could call support, or look in the logs."
+			},
+			{
+				"question": "High-level design. Which parts is it made of, and how does one request go through them?",
+				"competencies": [],
+				"answer": "There is a load balancer, then microservices in Kubernetes, then Kafka, Redis for caching and a NoSQL database because it scales. We use a CDN as well.\n\n```mermaid\nflowchart LR\n  lb[Load balancer] --> s[Services]\n  s --> k[Kafka]\n  s --> r[Redis]\n  s --> db[(NoSQL)]\n```"
+			},
+			{
+				"question": "Why is there a queue for each customer and not one for all?",
+				"competencies": [],
+				"answer": "One queue is simpler. Kafka can handle millions of messages."
+			},
+			{
+				"question": "Deep dives. What is hard here, and what do you do about it?",
+				"competencies": [],
+				"answer": "For scaling we can add more pods with autoscaling. Kafka is very reliable, so messages are not lost. We also add monitoring with Grafana."
+			},
+			{
+				"question": "What happens when one customer's server answers after thirty seconds every time?",
+				"competencies": [],
+				"answer": "We would retry it. Maybe three times."
+			}
+		]
+	}
+}
